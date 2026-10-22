@@ -23,6 +23,7 @@ public class PlayerHealth : MonoBehaviour
 
     private PlayerMotor _playerMotor;
     private CameraShake _cameraShake;
+    private PlasmaShield _plasmaShield;
     private bool _isDead = false;
 
     private float _invulnerableUntil = 0f;
@@ -35,6 +36,7 @@ public class PlayerHealth : MonoBehaviour
         currentHealth = maxHealth;
         _playerMotor = GetComponent<PlayerMotor>();
         _cameraShake = Camera.main?.GetComponent<CameraShake>();
+        _plasmaShield = GetComponent<PlasmaShield>();
         _renderers = GetComponentsInChildren<Renderer>(true);
         OnHealthChanged?.Invoke(currentHealth, maxHealth);
     }
@@ -76,6 +78,23 @@ public class PlayerHealth : MonoBehaviour
     public void TakeDamage(int amount)
     {
         if (_isDead) return;
+
+        if (_plasmaShield == null) _plasmaShield = GetComponent<PlasmaShield>();
+
+        // Cualquier intento de golpe reinicia el temporizador de regeneracion,
+        // incluso si el escudo ya esta a 0 o si los i-frames lo van a ignorar.
+        if (_plasmaShield != null) _plasmaShield.NotifyDamageReceived();
+
+        // El escudo absorbe el golpe antes de tocar la vida. No activamos los
+        // i-frames de vida: el escudo debe poder gastarse con cada impacto y,
+        // ademas, no queremos que el modelo parpadee por un golpe absorbido.
+        if (_plasmaShield != null && _plasmaShield.TryAbsorb(amount))
+        {
+            // Sin flash rojo de vida: el escudo absorbio el golpe. La sacudida
+            // de camara sirve como feedback de impacto.
+            _cameraShake?.ShakeForDamage();
+            return;
+        }
 
         // i-frames: los golpes dentro de la ventana se ignoran. Con 12 enemigos
         // disparando a la vez, sin esto el daño se acumulaba en el mismo frame.
@@ -134,6 +153,15 @@ public class PlayerHealth : MonoBehaviour
         {
             shooting.enabled = false;
         }
+
+        PlayerCombatController combat = GetComponent<PlayerCombatController>();
+        if (combat != null) combat.enabled = false;
+
+        PlayerAimController aim = GetComponent<PlayerAimController>();
+        if (aim != null) aim.enabled = false;
+
+        CoverController cover = GetComponent<CoverController>();
+        if (cover != null) cover.enabled = false;
 
         // Disable camera look
         ThirdPersonCameraController cam = Object.FindAnyObjectByType<ThirdPersonCameraController>();

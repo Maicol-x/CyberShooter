@@ -90,7 +90,7 @@ namespace CyberShooter.EditorTools
             GameObject player = FindPlayer();
             if (player == null)
             {
-                report.AppendLine("  ERROR: no encuentro al jugador (tag Player / Player12). Abortado.");
+                report.AppendLine("  ERROR: no encuentro al jugador (tag Player / prota / Player12). Abortado.");
                 Debug.LogError(Flatten(report));
                 return;
             }
@@ -165,6 +165,7 @@ namespace CyberShooter.EditorTools
         private static GameObject FindPlayer()
         {
             GameObject player = GameObject.FindWithTag("Player");
+            if (player == null) player = GameObject.Find("prota");
             if (player == null) player = GameObject.Find("Player12");
             return player;
         }

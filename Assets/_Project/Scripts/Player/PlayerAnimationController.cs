@@ -1,8 +1,8 @@
 using UnityEngine;
 
 /// <summary>
-/// Controls the Animator parameters based on player state.
-/// Attach this to the Player GameObject alongside PlayerMotor.
+/// Traduce el estado del motor jugable a parametros del Animator.
+/// Prota reutiliza el Avatar humanoid propio y los clips de UAL1_Standard.
 /// </summary>
 [RequireComponent(typeof(Animator))]
 [RequireComponent(typeof(PlayerMotor))]
@@ -12,56 +12,82 @@ public class PlayerAnimationController : MonoBehaviour
     [SerializeField] private string speedParam = "Speed";
     [SerializeField] private string isGroundedParam = "IsGrounded";
     [SerializeField] private string isSprintingParam = "IsSprinting";
+    [SerializeField] private string isCrouchedParam = "IsCrouched";
+    [SerializeField] private string isSlidingParam = "IsSliding";
+    [SerializeField] private string isDashingParam = "IsDashing";
+    [SerializeField] private string isAimingParam = "IsAiming";
+    [SerializeField] private string isShootingParam = "IsShooting";
+    [SerializeField] private string isReloadingParam = "IsReloading";
+    [SerializeField] private string isDeadParam = "IsDead";
+    [SerializeField] private string aimPitchParam = "AimPitch";
+
+    [Header("Triggers")]
     [SerializeField] private string jumpTrigger = "Jump";
     [SerializeField] private string slideTrigger = "Barrida";
-    [SerializeField] private string isShootingParam = "IsShooting";
-    [SerializeField] private string landTrigger = "Land";
     [SerializeField] private string shootTrigger = "Shoot";
+    [SerializeField] private string landTrigger = "Land";
     [SerializeField] private string dashTrigger = "Dash";
+    [SerializeField] private string hitTrigger = "Hit";
+    [SerializeField] private string deathTrigger = "Death";
+    [SerializeField] private string throwTrigger = "Throw";
 
     [Header("Settings")]
     [SerializeField] private float speedDampTime = 0.1f;
-    // groundedThreshold SE BORRÓ (CS0414): quien decide si pisamos suelo es
-    // PlayerMotor (con su CharacterController + SphereCast + coyote time), aquí
-    // solo se lee _motor.IsGrounded.
 
     private Animator _animator;
     private PlayerMotor _motor;
     private CharacterController _controller;
+    private PlayerAimController _aim;
+    private PlayerHealth _health;
+    private WeaponManager _weapons;
+    private GrenadeSystem _grenades;
+
     private float _speedVelocity;
     private bool _wasDashing;
+    private bool _healthEventsHooked;
+    private bool _grenadeEventHooked;
+
+    private bool _hasSpeed;
+    private bool _hasGrounded;
+    private bool _hasSprint;
+    private bool _hasCrouch;
+    private bool _hasSlide;
+    private bool _hasDash;
+    private bool _hasAim;
+    private bool _hasShoot;
+    private bool _hasReload;
+    private bool _hasDead;
+    private bool _hasAimPitch;
+    private bool _hasJumpTrigger;
+    private bool _hasSlideTrigger;
+    private bool _hasShootTrigger;
+    private bool _hasLandTrigger;
+    private bool _hasDashTrigger;
+    private bool _hasHitTrigger;
+    private bool _hasDeathTrigger;
+    private bool _hasThrowTrigger;
 
     private void Awake()
     {
-        // El Animator "de verdad" (el que tiene el AnimatorController) está en el hijo
-        // (Ch44), no en Player12. Buscamos en Player12 y en TODOS sus hijos y nos
-        // quedamos con el primero que tenga un RuntimeAnimatorController asignado.
         _animator = FindAnimator();
-
         _motor = GetComponent<PlayerMotor>();
         _controller = GetComponent<CharacterController>();
+        ResolveReferences();
+        CacheParameters();
 
         if (_animator == null)
-            Debug.LogWarning("[PlayerAnimationController] No se encontró ningún Animator en Player12 ni en sus hijos.");
+            Debug.LogWarning("[PlayerAnimationController] No se encontro ningun Animator en el jugador ni en sus hijos.");
     }
 
-    // Busca el Animator en el objeto y en sus hijos, priorizando el que tenga
-    // un RuntimeAnimatorController (el que realmente reproduce animaciones).
-    private Animator FindAnimator()
+    private void Start()
     {
-        Animator[] candidates = GetComponentsInChildren<Animator>(true);
-        Animator firstWithoutController = null;
-
-        foreach (Animator a in candidates)
+        ResolveReferences();
+        if (_animator == null)
         {
-            if (a == null) continue;
-            if (a.runtimeAnimatorController != null)
-                return a;
-            if (firstWithoutController == null)
-                firstWithoutController = a;
+            _animator = FindAnimator();
+            CacheParameters();
         }
-
-        return firstWithoutController;
+        HookEvents();
     }
 
     private void OnEnable()
@@ -70,6 +96,7 @@ public class PlayerAnimationController : MonoBehaviour
         {
             _motor.OnJump += HandleJumpEvent;
             _motor.OnSlide += HandleSlideEvent;
+            _motor.OnLand += HandleLandEvent;
         }
     }
 
@@ -79,89 +106,181 @@ public class PlayerAnimationController : MonoBehaviour
         {
             _motor.OnJump -= HandleJumpEvent;
             _motor.OnSlide -= HandleSlideEvent;
+            _motor.OnLand -= HandleLandEvent;
+        }
+
+        UnhookEvents();
+    }
+
+    private void ResolveReferences()
+    {
+        if (_aim == null) _aim = GetComponent<PlayerAimController>();
+        if (_health == null) _health = GetComponent<PlayerHealth>();
+        if (_weapons == null) _weapons = GetComponent<WeaponManager>();
+        if (_grenades == null) _grenades = GetComponent<GrenadeSystem>();
+    }
+
+    private void HookEvents()
+    {
+        if (!_healthEventsHooked && _health != null)
+        {
+            _health.OnDamaged.AddListener(HandleDamaged);
+            _health.OnDeath.AddListener(HandleDeath);
+            _healthEventsHooked = true;
+        }
+
+        if (!_grenadeEventHooked && _grenades != null)
+        {
+            _grenades.OnGrenadeThrown += HandleGrenadeThrown;
+            _grenadeEventHooked = true;
         }
     }
 
-    // El salto se recibe por EVENTO. Antes se sondeaba _motor.JumpRequested, pero
-    // ese flag se pone a true y se consume a false dentro del mismo Update del
-    // motor, asi que este script nunca llegaba a verlo: la animacion de salto
-    // NUNCA se disparaba.
+    private void UnhookEvents()
+    {
+        if (_healthEventsHooked && _health != null)
+        {
+            _health.OnDamaged.RemoveListener(HandleDamaged);
+            _health.OnDeath.RemoveListener(HandleDeath);
+        }
+        _healthEventsHooked = false;
+
+        if (_grenadeEventHooked && _grenades != null)
+        {
+            _grenades.OnGrenadeThrown -= HandleGrenadeThrown;
+        }
+        _grenadeEventHooked = false;
+    }
+
+    private Animator FindAnimator()
+    {
+        Animator[] candidates = GetComponentsInChildren<Animator>(true);
+        Animator firstWithoutController = null;
+
+        for (int i = 0; i < candidates.Length; i++)
+        {
+            if (candidates[i] == null) continue;
+            if (candidates[i].runtimeAnimatorController != null)
+                return candidates[i];
+            if (firstWithoutController == null)
+                firstWithoutController = candidates[i];
+        }
+
+        return firstWithoutController;
+    }
+
+    private void CacheParameters()
+    {
+        if (_animator == null) return;
+
+        AnimatorControllerParameter[] parameters = _animator.parameters;
+        for (int i = 0; i < parameters.Length; i++)
+        {
+            AnimatorControllerParameter p = parameters[i];
+            if (p == null) continue;
+
+            if (p.name == speedParam) _hasSpeed = true;
+            else if (p.name == isGroundedParam) _hasGrounded = true;
+            else if (p.name == isSprintingParam) _hasSprint = true;
+            else if (p.name == isCrouchedParam) _hasCrouch = true;
+            else if (p.name == isSlidingParam) _hasSlide = true;
+            else if (p.name == isDashingParam) _hasDash = true;
+            else if (p.name == isAimingParam) _hasAim = true;
+            else if (p.name == isShootingParam) _hasShoot = true;
+            else if (p.name == isReloadingParam) _hasReload = true;
+            else if (p.name == isDeadParam) _hasDead = true;
+            else if (p.name == aimPitchParam) _hasAimPitch = true;
+            else if (p.name == jumpTrigger) _hasJumpTrigger = true;
+            else if (p.name == slideTrigger) _hasSlideTrigger = true;
+            else if (p.name == shootTrigger) _hasShootTrigger = true;
+            else if (p.name == landTrigger) _hasLandTrigger = true;
+            else if (p.name == dashTrigger) _hasDashTrigger = true;
+            else if (p.name == hitTrigger) _hasHitTrigger = true;
+            else if (p.name == deathTrigger) _hasDeathTrigger = true;
+            else if (p.name == throwTrigger) _hasThrowTrigger = true;
+        }
+    }
+
     private void HandleJumpEvent()
     {
-        if (_animator != null)
-        {
-            _animator.SetTrigger(jumpTrigger);
-        }
+        if (_animator != null && _hasJumpTrigger) _animator.SetTrigger(jumpTrigger);
     }
 
-    // Barrida (tecla C): PlayerMotor avisa cuando arranca el deslizamiento.
     private void HandleSlideEvent()
     {
-        if (_animator != null && !string.IsNullOrEmpty(slideTrigger))
-        {
-            _animator.SetTrigger(slideTrigger);
-        }
+        if (_animator != null && _hasSlideTrigger) _animator.SetTrigger(slideTrigger);
+    }
+
+    private void HandleLandEvent()
+    {
+        if (_animator != null && _hasLandTrigger) _animator.SetTrigger(landTrigger);
+    }
+
+    private void HandleDamaged()
+    {
+        if (_animator != null && _hasHitTrigger) _animator.SetTrigger(hitTrigger);
+    }
+
+    private void HandleDeath()
+    {
+        if (_animator != null && _hasDeathTrigger) _animator.SetTrigger(deathTrigger);
+    }
+
+    private void HandleGrenadeThrown()
+    {
+        if (_animator != null && _hasThrowTrigger) _animator.SetTrigger(throwTrigger);
     }
 
     private void Update()
     {
+        ResolveReferences();
+        HookEvents();
+
+        if (_animator == null) _animator = FindAnimator();
         if (_animator == null || _motor == null) return;
 
-        // Velocidad SOLO en el plano horizontal (X y Z): ignoramos la gravedad (Y)
-        // para que el parámetro "Speed" no se vea afectado por caídas ni saltos.
-        // Nota: el Animator espera velocidad REAL (su valor por defecto es 5), no 0-1.
         Vector3 horizontalVelocity = _controller != null
             ? new Vector3(_controller.velocity.x, 0f, _controller.velocity.z)
             : new Vector3(_motor.Velocity.x, 0f, _motor.Velocity.z);
         float horizontalSpeed = horizontalVelocity.magnitude;
 
-        _animator.SetFloat(speedParam, horizontalSpeed, speedDampTime, Time.deltaTime);
+        if (_hasSpeed)
+            _animator.SetFloat(speedParam, horizontalSpeed, speedDampTime, Time.deltaTime);
 
-        // Grounded state
-        bool isGrounded = _motor.IsGrounded;
-        _animator.SetBool(isGroundedParam, isGrounded);
+        bool reloading = _weapons != null && _weapons.IsReloading;
 
-        // Sprint state
-        _animator.SetBool(isSprintingParam, _motor.IsSprinting && _motor.HasMovementInput);
+        if (_hasGrounded) _animator.SetBool(isGroundedParam, _motor.IsGrounded);
+        if (_hasSprint) _animator.SetBool(isSprintingParam, _motor.IsSprinting && _motor.HasMovementInput);
+        if (_hasCrouch) _animator.SetBool(isCrouchedParam, _motor.IsCrouched || _motor.IsInCover);
+        if (_hasSlide) _animator.SetBool(isSlidingParam, _motor.IsSliding);
+        if (_hasDash) _animator.SetBool(isDashingParam, _motor.IsDashing);
+        if (_hasAim) _animator.SetBool(isAimingParam, _motor.IsAiming);
+        if (_hasShoot) _animator.SetBool(isShootingParam, _motor.IsShooting && !reloading);
+        if (_hasReload) _animator.SetBool(isReloadingParam, reloading);
+        if (_hasDead && _health != null) _animator.SetBool(isDeadParam, _health.IsDead);
+        if (_hasAimPitch && _aim != null) _animator.SetFloat(aimPitchParam, _aim.AimPitch);
 
-        // Disparo: bool en LOOP mientras se mantiene el clic (lo levanta PlayerShooting).
-        _animator.SetBool(isShootingParam, _motor.IsShooting);
-
-        // NOTA: el trigger de salto ya no se sondea aqui, llega por el evento
-        // OnJump (ver HandleJumpEvent / OnEnable).
-
-        // Shoot trigger: se CONSUME el flag (se pone a false) para que NO se dispare
-        // en cada frame. Solo se anima cuando PlayerShooting lo levanta (1 vez por clic).
-        if (_motor.ShootRequested)
+        if (_hasShootTrigger && _motor.ShootRequested)
         {
             _animator.SetTrigger(shootTrigger);
             _motor.ShootRequested = false;
         }
 
-        // Dash trigger: solo en el instante en que EMPIEZA el dash (flanco de subida),
-        // para que la animación se dispare una sola vez por dash.
-        if (_motor.IsDashing && !_wasDashing)
-        {
+        if (_hasDashTrigger && _motor.IsDashing && !_wasDashing)
             _animator.SetTrigger(dashTrigger);
-        }
+
         _wasDashing = _motor.IsDashing;
     }
 
-    // Public method to trigger land animation (call from PlayerMotor when landing)
+    // Se conserva por compatibilidad con scripts antiguos.
     public void TriggerLand()
     {
-        if (_animator != null)
-        {
-            _animator.SetTrigger(landTrigger);
-        }
+        if (_animator != null && _hasLandTrigger) _animator.SetTrigger(landTrigger);
     }
 
-    // Public method to trigger shoot animation
+    // Se conserva por compatibilidad con scripts antiguos.
     public void TriggerShoot()
     {
-        if (_animator != null)
-        {
-            _animator.SetTrigger(shootTrigger);
-        }
+        if (_animator != null && _hasShootTrigger) _animator.SetTrigger(shootTrigger);
     }
 }

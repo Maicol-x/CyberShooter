@@ -295,8 +295,9 @@ namespace CyberShooter.EditorTools
 
             // Integridad del gameplay
             Log("-- Integridad gameplay --");
-            var player = GameObject.Find("Player12");
-            Log("   Player12=" + (player != null) +
+            var player = GameObject.Find("prota");
+            if (player == null) player = GameObject.Find("Player12");
+            Log("   prota=" + (player != null) +
                 (player != null ? "  pos=" + player.transform.position.ToString("F2") : ""));
             if (player != null)
             {

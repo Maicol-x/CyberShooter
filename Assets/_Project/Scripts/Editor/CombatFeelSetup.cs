@@ -47,8 +47,9 @@ public static class CombatFeelSetup
               .Append("  capa Enemy=").Append(enemyLayer).AppendLine();
 
         // ---------- Jugador ----------
-        GameObject player = GameObject.Find("Player12");
+        GameObject player = GameObject.Find("prota");
         if (player == null) player = GameObject.FindWithTag("Player");
+        if (player == null) player = GameObject.Find("Player12");
 
         if (player != null)
         {

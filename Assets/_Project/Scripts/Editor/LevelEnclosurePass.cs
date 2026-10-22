@@ -160,11 +160,12 @@ namespace CyberShooter.EditorTools
             Log("  coberturas sin suelo = " + noFloor);
 
             // Jugador y ruta
-            var player = GameObject.Find("Player12");
+            var player = GameObject.Find("prota");
+            if (player == null) player = GameObject.Find("Player12");
             var ez = GameObject.Find("ExtractionZone");
             if (player != null && ez != null)
             {
-                Log("  Player12 " + player.transform.position.ToString("F2") +
+                Log("  prota " + player.transform.position.ToString("F2") +
                     "  extraccion " + ez.transform.position.ToString("F1"));
             }
 

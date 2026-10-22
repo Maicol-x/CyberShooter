@@ -17,10 +17,16 @@ public class PlayerMotor : MonoBehaviour
     [SerializeField] private string sprintActionName = "Sprint";
     [SerializeField] private string dashActionName = "Dash";
     [SerializeField] private string slideActionName = "Slide";
+    [SerializeField] private string crouchActionName = "Crouch";
 
     [Header("Movement Settings")]
     [SerializeField, Min(0f)] private float walkSpeed = 5f;
     [SerializeField, Min(0f)] private float sprintSpeed = 9f;
+    [SerializeField, Range(0.1f, 1f)] private float aimSpeedMultiplier = 0.72f;
+
+    [Header("Crouch Settings (C)")]
+    [SerializeField, Min(0.5f)] private float crouchHeight = 1.1f;
+    [SerializeField, Range(0.1f, 1f)] private float crouchSpeedMultiplier = 0.55f;
 
     // Public properties for other scripts to read
     public float WalkSpeed => walkSpeed;
@@ -53,6 +59,7 @@ public class PlayerMotor : MonoBehaviour
     private InputAction _sprintAction;
     private InputAction _dashAction;
     private InputAction _slideAction;
+    private InputAction _crouchAction;
     private bool _ownsActions = false;
     private bool _moveActionWarned = false;
 
@@ -76,6 +83,7 @@ public class PlayerMotor : MonoBehaviour
     private float _standingHeight = 1.8f;
     private Vector3 _standingCenter = new Vector3(0f, 0.9f, 0f);
     private bool _crouchBlocked = false;
+    private bool _crouched = false;
 
     private void Awake()
     {
@@ -91,6 +99,7 @@ public class PlayerMotor : MonoBehaviour
         {
             _standingHeight = characterController.height;
             _standingCenter = characterController.center;
+            crouchHeight = Mathf.Clamp(crouchHeight, 0.5f, Mathf.Max(0.5f, _standingHeight));
         }
 
         ResolveActions();
@@ -119,6 +128,7 @@ public class PlayerMotor : MonoBehaviour
             _sprintAction = FindActionByName(sprintActionName);
             _dashAction = FindActionByName(dashActionName);
             _slideAction = FindActionByName(slideActionName);
+            _crouchAction = FindActionByName(crouchActionName);
         }
 
         if (_moveAction == null)
@@ -146,13 +156,19 @@ public class PlayerMotor : MonoBehaviour
 
         if (_dashAction == null)
         {
-            _dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/leftCtrl");
+            _dashAction = new InputAction("Dash", InputActionType.Button, "<Keyboard>/q");
             _ownsActions = true;
         }
 
         if (_slideAction == null)
         {
-            _slideAction = new InputAction("Slide", InputActionType.Button, "<Keyboard>/c");
+            _slideAction = new InputAction("Slide", InputActionType.Button, "<Keyboard>/leftCtrl");
+            _ownsActions = true;
+        }
+
+        if (_crouchAction == null)
+        {
+            _crouchAction = new InputAction("Crouch", InputActionType.Button, "<Keyboard>/c");
             _ownsActions = true;
         }
     }
@@ -209,6 +225,7 @@ public class PlayerMotor : MonoBehaviour
         _sprintAction?.Enable();
         _dashAction?.Enable();
         _slideAction?.Enable();
+        _crouchAction?.Enable();
 
         if (_jumpAction != null)
             _jumpAction.performed += OnJumpPerformed;
@@ -227,6 +244,7 @@ public class PlayerMotor : MonoBehaviour
         _sprintAction?.Disable();
         _dashAction?.Disable();
         _slideAction?.Disable();
+        _crouchAction?.Disable();
 
         if (_jumpAction != null)
             _jumpAction.performed -= OnJumpPerformed;
@@ -236,6 +254,10 @@ public class PlayerMotor : MonoBehaviour
 
         if (_slideAction != null)
             _slideAction.performed -= OnSlidePerformed;
+
+        IsAiming = false;
+        IsInCover = false;
+        IsShooting = false;
     }
 
     private void OnDestroy()
@@ -247,6 +269,7 @@ public class PlayerMotor : MonoBehaviour
             _sprintAction?.Dispose();
             _dashAction?.Dispose();
             _slideAction?.Dispose();
+            _crouchAction?.Dispose();
         }
     }
 
@@ -265,6 +288,8 @@ public class PlayerMotor : MonoBehaviour
 
     private void TryStartDash()
     {
+        if (_isSliding) return;
+
         if (_dashCooldownTimer <= 0f && !_isDashing)
         {
             Vector2 input = ReadMoveInput();
@@ -351,6 +376,7 @@ public class PlayerMotor : MonoBehaviour
         HandleGroundCheck();
         HandleJumpInput();
         HandleJumpBuffer();
+        HandleCrouchInput();
         HandleGravity();     // Calculamos la velocidad vertical (incluye el salto) ANTES de movernos
         HandleMovement();    // ...y nos movemos ya con la velocidad vertical de este mismo frame
         HandleSlide();       // La barrida manda sobre el movimiento normal (ver HandleMovement)
@@ -359,18 +385,29 @@ public class PlayerMotor : MonoBehaviour
         HandleDirectKeys();  // Dash/Barrida por teclado directo (red de seguridad, ver ReadMoveInput)
     }
 
-    // Dash (Ctrl izq.) y Barrida (C) leidos DIRECTAMENTE del teclado, por el mismo
+    // Dash (Q) y Barrida (Ctrl izq.) leidos DIRECTAMENTE del teclado, por el mismo
     // motivo que ReadMoveInput: las acciones creadas por codigo pueden no entregar
-    // input. Si la accion SI funciona, los guardas de cooldown evitan el doble disparo.
+    // input. Si la accion SI funciona, los guardas evitan el doble disparo.
+    // Agacharse (C) se resuelve aparte en HandleCrouchInput.
     private void HandleDirectKeys()
     {
         if (Keyboard.current == null) return;
 
-        if (Keyboard.current.leftCtrlKey.wasPressedThisFrame)
+        if (Keyboard.current.qKey.wasPressedThisFrame)
             TryStartDash();
 
-        if (Keyboard.current.cKey.wasPressedThisFrame)
+        if (Keyboard.current.leftCtrlKey.wasPressedThisFrame)
             TryStartSlide();
+    }
+
+    private void HandleCrouchInput()
+    {
+        if (_isSliding) return;
+
+        bool pressed = (_crouchAction != null && _crouchAction.triggered)
+                       || (Keyboard.current != null && Keyboard.current.cKey.wasPressedThisFrame);
+
+        if (pressed) ToggleCrouch();
     }
 
     // Lee el salto con el NUEVO Input System de forma garantizada.
@@ -485,8 +522,14 @@ public class PlayerMotor : MonoBehaviour
         Vector3 moveDirection = (forward * input.y + right * input.x).normalized;
 
         // Determine speed
-        bool isSprinting = IsSprintHeld() && input.sqrMagnitude > 0.01f;
+        bool isSprinting = IsSprintHeld() && input.sqrMagnitude > 0.01f && !_crouched && !IsInCover;
         float currentSpeed = isSprinting ? sprintSpeed : walkSpeed;
+
+        if (_crouched || IsInCover)
+            currentSpeed *= crouchSpeedMultiplier;
+
+        if (IsAiming)
+            currentSpeed *= aimSpeedMultiplier;
 
         // Apply movement
         Vector3 horizontalVelocity = moveDirection * currentSpeed;
@@ -582,7 +625,7 @@ public class PlayerMotor : MonoBehaviour
         }
     }
 
-    // ---------- Slide / Barrida (tecla C) ----------
+    // ---------- Slide / Barrida (Ctrl izquierdo) ----------
 
     private void HandleSlide()
     {
@@ -595,7 +638,7 @@ public class PlayerMotor : MonoBehaviour
         // Si nos quedamos agachados porque no habia hueco, reintentamos levantarnos.
         if (!_isSliding)
         {
-            if (_crouchBlocked && HasHeadroom(_standingHeight))
+            if (_crouchBlocked && !_crouched && HasHeadroom(_standingHeight))
             {
                 ApplyCrouch(_standingHeight);
                 _crouchBlocked = false;
@@ -619,11 +662,59 @@ public class PlayerMotor : MonoBehaviour
             _isSliding = false;
             _slideTimer = 0f;
 
-            // Restauramos la altura a la original (si hay techo encima, esperamos).
-            if (HasHeadroom(_standingHeight)) ApplyCrouch(_standingHeight);
-            else _crouchBlocked = true;
+            // Restauramos la altura original o la de agachado si el jugador
+            // estaba agachado antes de la barrida. Si hay techo, esperamos.
+            if (_crouched)
+            {
+                if (HasHeadroom(crouchHeight)) ApplyCrouch(Mathf.Min(crouchHeight, _standingHeight));
+                else _crouchBlocked = true;
+            }
+            else if (HasHeadroom(_standingHeight))
+            {
+                ApplyCrouch(_standingHeight);
+            }
+            else
+            {
+                _crouchBlocked = true;
+            }
 
             OnSlideEnd?.Invoke();
+        }
+    }
+
+    /// <summary>
+    /// Agacharse/levantarse. Es un toggle: se llama desde HandleCrouchInput y
+    /// desde CoverController. Si no hay hueco para levantarse, se queda agachado.
+    /// </summary>
+    public void ToggleCrouch()
+    {
+        SetCrouched(!_crouched);
+    }
+
+    public void SetCrouched(bool crouched)
+    {
+        if (_isSliding) return;
+
+        if (crouched)
+        {
+            if (_crouched) return;
+            _crouched = true;
+            _crouchBlocked = false;
+            ApplyCrouch(Mathf.Min(crouchHeight, _standingHeight));
+            return;
+        }
+
+        if (!_crouched) return;
+
+        if (HasHeadroom(_standingHeight))
+        {
+            _crouched = false;
+            _crouchBlocked = false;
+            ApplyCrouch(_standingHeight);
+        }
+        else
+        {
+            _crouchBlocked = true;
         }
     }
 
@@ -662,8 +753,21 @@ public class PlayerMotor : MonoBehaviour
     }
 
     // Public properties for animation controller and other scripts
-    public float CurrentSpeed => _isDashing ? dashSpeed : (IsSprintHeld() && ReadMoveInput().sqrMagnitude > 0.01f ? sprintSpeed : walkSpeed);
-    public bool IsSprinting => IsSprintHeld() && ReadMoveInput().sqrMagnitude > 0.01f;
+    public float CurrentSpeed
+    {
+        get
+        {
+            if (_isDashing) return dashSpeed;
+
+            bool sprinting = IsSprintHeld() && ReadMoveInput().sqrMagnitude > 0.01f && !_crouched && !IsInCover;
+            float speed = sprinting ? sprintSpeed : walkSpeed;
+
+            if (_crouched || IsInCover) speed *= crouchSpeedMultiplier;
+            if (IsAiming) speed *= aimSpeedMultiplier;
+            return speed;
+        }
+    }
+    public bool IsSprinting => IsSprintHeld() && ReadMoveInput().sqrMagnitude > 0.01f && !_crouched && !IsInCover;
     public bool IsGrounded => _isGrounded;
     public bool IsDashing => _isDashing;
     public bool JumpRequested => _jumpRequested;
@@ -677,6 +781,9 @@ public class PlayerMotor : MonoBehaviour
     // para ciclar la animacion de disparo (IsShooting).
     public bool IsShooting { get; set; }
     public bool IsSliding => _isSliding;
+    public bool IsCrouched => _crouched;
+    public bool IsInCover { get; set; }
+    public bool IsAiming { get; set; }
 
     public event Action OnShoot;
     public event Action OnJump;
@@ -696,6 +803,9 @@ public class PlayerMotor : MonoBehaviour
         if (sprintSpeed < walkSpeed) sprintSpeed = walkSpeed + 1f;
         if (slideHeight < 0.5f) slideHeight = 0.5f;
         if (slideDuration < 0.05f) slideDuration = 0.05f;
+        crouchHeight = Mathf.Max(0.5f, crouchHeight);
+        crouchSpeedMultiplier = Mathf.Clamp(crouchSpeedMultiplier, 0.1f, 1f);
+        aimSpeedMultiplier = Mathf.Clamp(aimSpeedMultiplier, 0.1f, 1f);
     }
 
     // Public method for other scripts to trigger shoot event

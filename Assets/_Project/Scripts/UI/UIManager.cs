@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
@@ -5,7 +6,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// UI del juego: mira, paneles de fin de partida, barra de vida (abajo izquierda),
-/// contador de municion (abajo derecha) y flash rojo en los bordes al recibir daño.
+/// barra de escudo debajo de la vida, contador de municion (abajo derecha) y flash
+/// rojo en los bordes al recibir daño.
 ///
 /// Todo se crea por codigo si no esta asignado en el Inspector, y se alimenta de
 /// los sistemas REALES (PlayerHealth y AmmoManager): el HUD no guarda contadores
@@ -22,6 +24,10 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Text _levelCompleteText;
     [SerializeField] private string _restartHint = "Pulsa R o Enter para reiniciar";
 
+    [Header("Muerte")]
+    [Tooltip("Tiempo que se deja ver la animacion Death01 antes de congelar y mostrar GAME OVER.")]
+    [SerializeField, Min(0f)] private float deathAnimationDelay = 2.6f;
+
     [Header("HUD - Vida (inferior izquierda)")]
     [SerializeField] private Image _healthBarBackground;
     [SerializeField] private Image _healthBarFill;
@@ -29,6 +35,13 @@ public class UIManager : MonoBehaviour
     [SerializeField] private Color _healthHighColor = new Color(0.25f, 0.9f, 0.3f);
     [SerializeField] private Color _healthMidColor = new Color(0.95f, 0.8f, 0.2f);
     [SerializeField] private Color _healthLowColor = new Color(0.95f, 0.2f, 0.15f);
+
+    [Header("HUD - Escudo (debajo de la vida)")]
+    [SerializeField] private Image _shieldBarFill;
+    [SerializeField] private Text _shieldText;
+    [SerializeField] private Color _shieldHighColor = new Color(0.2f, 0.8f, 1f);
+    [SerializeField] private Color _shieldMidColor = new Color(0.55f, 0.65f, 1f);
+    [SerializeField] private Color _shieldLowColor = new Color(0.95f, 0.35f, 0.2f);
 
     [Header("HUD - Municion (inferior derecha)")]
     [SerializeField] private Text _ammoText;
@@ -51,10 +64,12 @@ public class UIManager : MonoBehaviour
     [SerializeField] private float _crosshairSize = 24f;
 
     private PlayerHealth _playerHealth;
+    private PlasmaShield _plasmaShield;
     private AmmoManager _ammoManager;
     private bool _restartArmed = false;
     private float _damageFlash = 0f;
     private Sprite _whiteSprite;
+    private Coroutine _gameOverRoutine;
 
     private void Awake()
     {
@@ -62,6 +77,7 @@ public class UIManager : MonoBehaviour
         SetupDamageVignette();
         SetupCrosshair();
         SetupHealthBar();
+        SetupShieldBar();
         SetupAmmoCounter();
         SetupGameOverPanel();
         SetupLevelCompletePanel();
@@ -80,6 +96,9 @@ public class UIManager : MonoBehaviour
 
         if (_ammoManager != null)
             UpdateAmmoUI(_ammoManager.Magazine, _ammoManager.Reserve);
+
+        EnsureShieldReference();
+        UpdateShieldUI();
     }
 
     private void SetupCanvas()
@@ -289,6 +308,10 @@ public class UIManager : MonoBehaviour
             Debug.LogWarning("[UIManager] PlayerHealth not found on Player!");
         }
 
+        _plasmaShield = player.GetComponent<PlasmaShield>();
+        if (_plasmaShield != null)
+            Debug.Log("[UIManager] Connected to PlasmaShield (barra de escudo)");
+
         _ammoManager = player.GetComponent<AmmoManager>();
         if (_ammoManager != null)
         {
@@ -305,6 +328,22 @@ public class UIManager : MonoBehaviour
 
     private void ShowGameOver()
     {
+        if (_gameOverRoutine != null) return;
+
+        // No congelamos el tiempo de inmediato: primero debe reproducirse
+        // Death01. Si se pone Time.timeScale a 0 en el mismo frame de la muerte,
+        // el Animator se detiene antes de entrar en el estado Death y el jugador
+        // parece quedarse de pie.
+        _gameOverRoutine = StartCoroutine(ShowGameOverAfterDeathAnimation());
+    }
+
+    private IEnumerator ShowGameOverAfterDeathAnimation()
+    {
+        if (deathAnimationDelay > 0f)
+            yield return new WaitForSeconds(deathAnimationDelay);
+
+        _gameOverRoutine = null;
+
         if (_gameOverPanel != null)
         {
             _gameOverPanel.SetActive(true);
@@ -316,8 +355,9 @@ public class UIManager : MonoBehaviour
                 _gameOverText.fontStyle = FontStyle.Bold;
             }
             Debug.Log("[UIManager] GAME OVER shown!");
-            FreezeAndArmRestart();
         }
+
+        FreezeAndArmRestart();
     }
 
     public void ShowLevelComplete()
@@ -350,6 +390,9 @@ public class UIManager : MonoBehaviour
 
     private void Update()
     {
+        EnsureShieldReference();
+        UpdateShieldUI();
+
         // El flash de daño se anima siempre: tambien con el juego congelado (muerte).
         UpdateDamageFlash();
 
@@ -488,6 +531,94 @@ public class UIManager : MonoBehaviour
         textRect.sizeDelta = new Vector2(420f, 34f);
 
         Debug.Log("[UIManager] Barra de vida creada (inferior izquierda)");
+    }
+
+    private void SetupShieldBar()
+    {
+        if (_shieldBarFill != null) return;
+
+        // La barra de escudo va pegada debajo de la barra de vida, dentro del mismo
+        // contenedor para que se mueva con ella si se cambia de sitio.
+        Transform healthContainer = _healthBarFill != null ? _healthBarFill.transform.parent : _canvas.transform;
+
+        GameObject container = new GameObject("ShieldBar");
+        container.transform.SetParent(healthContainer, false);
+
+        RectTransform rect = container.AddComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0f, 0f);
+        rect.anchorMax = new Vector2(0f, 0f);
+        rect.pivot = new Vector2(0f, 0f);
+        rect.anchoredPosition = new Vector2(0f, -24f);
+        rect.sizeDelta = new Vector2(420f, 18f);
+
+        GameObject bgObj = new GameObject("Background");
+        bgObj.transform.SetParent(container.transform, false);
+        Image background = bgObj.AddComponent<Image>();
+        background.sprite = GetWhiteSprite();
+        background.color = new Color(0f, 0f, 0f, 0.7f);
+        background.raycastTarget = false;
+        StretchToParent(background.rectTransform, 0f);
+
+        GameObject fillObj = new GameObject("Fill");
+        fillObj.transform.SetParent(container.transform, false);
+        _shieldBarFill = fillObj.AddComponent<Image>();
+        _shieldBarFill.sprite = GetWhiteSprite();
+        _shieldBarFill.color = _shieldHighColor;
+        _shieldBarFill.type = Image.Type.Filled;
+        _shieldBarFill.fillMethod = Image.FillMethod.Horizontal;
+        _shieldBarFill.fillOrigin = (int)Image.OriginHorizontal.Left;
+        _shieldBarFill.fillAmount = 1f;
+        _shieldBarFill.raycastTarget = false;
+        StretchToParent(_shieldBarFill.rectTransform, 2f);
+
+        GameObject textObj = new GameObject("ShieldText");
+        textObj.transform.SetParent(container.transform, false);
+        _shieldText = textObj.AddComponent<Text>();
+        _shieldText.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        _shieldText.fontSize = 12;
+        _shieldText.fontStyle = FontStyle.Bold;
+        _shieldText.color = Color.white;
+        _shieldText.alignment = TextAnchor.MiddleLeft;
+        _shieldText.text = "ESCUDO 100%";
+        _shieldText.raycastTarget = false;
+        StretchToParent(_shieldText.rectTransform, 2f);
+
+        Debug.Log("[UIManager] Barra de escudo creada (debajo de la vida)");
+    }
+
+    private void EnsureShieldReference()
+    {
+        if (_plasmaShield != null) return;
+
+        if (_playerHealth != null)
+            _plasmaShield = _playerHealth.GetComponent<PlasmaShield>();
+
+        if (_plasmaShield != null) return;
+
+        GameObject player = GameObject.FindWithTag("Player");
+        if (player != null) _plasmaShield = player.GetComponent<PlasmaShield>();
+    }
+
+    private void UpdateShieldUI()
+    {
+        if (_shieldBarFill == null) return;
+
+        Transform container = _shieldBarFill.transform.parent;
+        bool hasShield = _plasmaShield != null;
+
+        if (container != null && container.gameObject.activeSelf != hasShield)
+            container.gameObject.SetActive(hasShield);
+
+        if (!hasShield) return;
+
+        float ratio = _plasmaShield.EnergyPercent;
+        _shieldBarFill.fillAmount = ratio;
+        _shieldBarFill.color = ratio > 0.5f ? _shieldHighColor
+                             : ratio > 0.25f ? _shieldMidColor
+                             : _shieldLowColor;
+
+        if (_shieldText != null)
+            _shieldText.text = "ESCUDO " + Mathf.RoundToInt(_plasmaShield.Energy) + " / " + Mathf.RoundToInt(_plasmaShield.MaxEnergy);
     }
 
     private void SetupAmmoCounter()

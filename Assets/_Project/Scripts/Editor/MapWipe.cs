@@ -38,7 +38,7 @@ namespace CyberShooter.EditorTools
         // Lo que debe sobrevivir (solo para el informe final).
         private static readonly string[] KeepRoots =
         {
-            "Player12",
+            "prota",
             "Main Camera",
             "Enemies",
             "EnemySpawner",

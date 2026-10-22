@@ -21,7 +21,7 @@ using UnityEngine.SceneManagement;
 [InitializeOnLoad]
 public static class PlayerAutoRepair
 {
-    private const string PlayerObjectName = "Player12";
+    private const string PlayerObjectName = "prota";
 
     static PlayerAutoRepair()
     {
@@ -35,7 +35,7 @@ public static class PlayerAutoRepair
             AutoRepair();
     }
 
-    [MenuItem("Tools/CyberShooter/Reparar Player12")]
+    [MenuItem("Tools/CyberShooter/Reparar prota")]
     public static void AutoRepair()
     {
         if (Application.isPlaying || EditorApplication.isCompiling || EditorApplication.isUpdating)
@@ -91,7 +91,7 @@ public static class PlayerAutoRepair
         {
             EditorSceneManager.MarkSceneDirty(scene);
             EditorSceneManager.SaveScene(scene);
-            Debug.Log("[PlayerAutoRepair] Player12 reparado: CharacterController + PlayerMotor + " +
+            Debug.Log("[PlayerAutoRepair] prota reparado: CharacterController + PlayerMotor + " +
                       "PlayerShooting + PlayerHealth + PlayerAnimationController (+ MuzzlePoint).");
         }
     }
