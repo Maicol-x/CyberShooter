@@ -4,6 +4,10 @@ using UnityEngine;
 /// Monta el prototipo de combate al entrar en Play Mode, sin modificar la escena
 /// guardada. Es idempotente: si los componentes ya existen, no los duplica.
 ///
+/// Se ejecuta UNICAMENTE en escenas marcadas con <see cref="CyberShooter.Combat.CombatSandbox"/>.
+/// Asi la escena persistente del mundo abierto (00_Bootstrap) no recibe una arena
+/// de pruebas ni componentes de combate que no le corresponden.
+///
 /// Si la escena no tiene suelo (ahora mismo el mapa anterior se borro), crea una
 /// pequena arena de pruebas en runtime para que se pueda probar el movimiento,
 /// el apuntado y la cobertura. Tambien coloca un enemigo de prueba con EnemyAI
@@ -14,6 +18,10 @@ public static class CombatBootstrap
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     private static void Setup()
     {
+        // Guarda explicita: el prototipo de combate solo existe en el sandbox.
+        if (Object.FindAnyObjectByType<CyberShooter.Combat.CombatSandbox>() == null)
+            return;
+
         GameObject player = GameObject.FindWithTag("Player");
         if (player == null) player = GameObject.Find("prota");
         if (player == null) player = GameObject.Find("Player12");
