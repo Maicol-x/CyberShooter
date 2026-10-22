@@ -10,15 +10,15 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: eb5a16cf970b67a4ebfe5e2a5b1e614b, type: 3}
-  m_Name: R_TEST_01
+  m_Name: R01_Applacian
   m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.RegionDefinition
-  regionId: R_TEST_01
-  displayName: Region de prueba (provisional)
-  provisional: 1
+  regionId: R01
+  displayName: Applacian Restes
+  provisional: 0
   worldOrigin: {x: 0, y: 0}
   sizeMeters: {x: 2048, y: 2048}
   sectorSize: 256
-  mapAnchorX: 0.5
-  mapAnchorY: 0.5
+  mapAnchorX: 0.215
+  mapAnchorY: 0.435
   initialState: 1
   adjacentRegionIds: []

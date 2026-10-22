@@ -10,9 +10,9 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2dc35b27592a49d48b77f9796b9df37e, type: 3}
-  m_Name: World_Provisional
+  m_Name: World_NorthHemisphere
   m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.WorldDefinition
-  worldId: World_Provisional
+  worldId: World_NorthHemisphere
   region: North Hemisphere
   regions:
   - {fileID: 11400000, guid: 068ef1f415699bf439accfee05390286, type: 2}
