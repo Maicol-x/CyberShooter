@@ -31,6 +31,7 @@ public class PlayerMotor : MonoBehaviour
     // Public properties for other scripts to read
     public float WalkSpeed => walkSpeed;
     public float SprintSpeed => sprintSpeed;
+    public InputActionAsset InputActions => inputActions;
     public bool HasMovementInput => ReadMoveInput().sqrMagnitude > 0.01f;
     [SerializeField, Min(0f)] private float rotationSpeed = 12f;
     [SerializeField] private float gravity = -9.81f;
@@ -815,4 +816,3 @@ public class PlayerMotor : MonoBehaviour
     }
     // Force recompile v20
 }
-

@@ -46,6 +46,7 @@ public class PlayerAnimationController : MonoBehaviour
     private bool _wasDashing;
     private bool _healthEventsHooked;
     private bool _grenadeEventHooked;
+    private bool _isVehicleRiding;
 
     private bool _hasSpeed;
     private bool _hasGrounded;
@@ -238,6 +239,11 @@ public class PlayerAnimationController : MonoBehaviour
 
         if (_animator == null) _animator = FindAnimator();
         if (_animator == null || _motor == null) return;
+        if (_isVehicleRiding)
+        {
+            UpdateVehicleRidingPose();
+            return;
+        }
 
         Vector3 horizontalVelocity = _controller != null
             ? new Vector3(_controller.velocity.x, 0f, _controller.velocity.z)
@@ -270,6 +276,29 @@ public class PlayerAnimationController : MonoBehaviour
             _animator.SetTrigger(dashTrigger);
 
         _wasDashing = _motor.IsDashing;
+    }
+
+    public bool IsVehicleRiding => _isVehicleRiding;
+
+    public void SetVehicleRiding(bool isRiding)
+    {
+        _isVehicleRiding = isRiding;
+    }
+
+    private void UpdateVehicleRidingPose()
+    {
+        if (_hasSpeed) _animator.SetFloat(speedParam, 0f, speedDampTime, Time.deltaTime);
+        if (_hasGrounded) _animator.SetBool(isGroundedParam, true);
+        if (_hasSprint) _animator.SetBool(isSprintingParam, false);
+        if (_hasCrouch) _animator.SetBool(isCrouchedParam, false);
+        if (_hasSlide) _animator.SetBool(isSlidingParam, false);
+        if (_hasDash) _animator.SetBool(isDashingParam, false);
+        if (_hasAim) _animator.SetBool(isAimingParam, false);
+        if (_hasShoot) _animator.SetBool(isShootingParam, false);
+        if (_hasReload) _animator.SetBool(isReloadingParam, false);
+        if (_hasDead && _health != null) _animator.SetBool(isDeadParam, _health.IsDead);
+        if (_hasAimPitch) _animator.SetFloat(aimPitchParam, 0f);
+        _wasDashing = false;
     }
 
     // Se conserva por compatibilidad con scripts antiguos.
