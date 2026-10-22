@@ -110,6 +110,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     private Quaternion _visualBaseRotation;
     private bool _initialized;
     private bool _hasExternalControlOverride;
+    private Vector3 _previousLocalScale;
 
     public VehicleState State { get { return _driver == null ? VehicleState.Available : VehicleState.Driven; } }
     public bool IsOccupied { get { return _driver != null; } }
@@ -118,12 +119,20 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     public float SpeedKilometersPerHour { get { return SpeedMetersPerSecond * 3.6f; } }
     public bool IsGrounded { get { return _frontGrounded || _rearGrounded; } }
     public float InteractionRange { get { return interactionRange; } }
+
+    // distancia del origen del conductor bajo el ancla del asiento, en metros reales
+    [SerializeField] private float seatDropWorld = 0.15f;
     public event Action<MotorcycleVehicleController, GameObject> DriverEntered;
     public event Action<MotorcycleVehicleController, GameObject> DriverExited;
 
     public bool SetControlInput(float throttle, float brake, float steer)
     {
         if (_driver == null) return false;
+
+        // fuerzas tipo Acceleration no despiertan cuerpos dormidos: con la moto
+        // aparcada el input se ignoraria hasta que algo la empujara.
+        if (body != null && body.IsSleeping())
+            body.WakeUp();
 
         _hasExternalControlOverride = true;
         _throttleInput = Mathf.Clamp(throttle, -1f, 1f);
@@ -161,6 +170,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         body.centerOfMass = new Vector3(0f, 0.08f, -0.05f);
         if (visualRoot != null) _visualBaseRotation = visualRoot.localRotation;
         _initialized = true;
+        body.WakeUp(); // garantizar arranque de fisica al montar por primera vez
     }
 
     private void Update()
@@ -500,6 +510,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         _driver = driver;
         _previousParent = driver.transform.parent;
+        _previousLocalScale = driver.transform.localScale;
         _driverController = driver.GetComponent<CharacterController>();
         _driverMotor = driver.GetComponent<PlayerMotor>();
         _driverShooting = driver.GetComponent<PlayerShooting>();
@@ -535,7 +546,17 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _interactAction?.Enable();
 
         driver.transform.SetParent(seatAnchor, false);
-        driver.transform.localPosition = new Vector3(0f, -0.9f, -0.08f);
+        // escala constante en mundo: divide entre la escala combinada del vehiculo
+        // para que el conductor conserve su tamano real subido y al bajar.
+        Vector3 seatScale = seatAnchor.lossyScale;
+        driver.transform.localScale = new Vector3(
+            _previousLocalScale.x / seatScale.x,
+            _previousLocalScale.y / seatScale.y,
+            _previousLocalScale.z / seatScale.z);
+        // anclaje del asiento en terminos de mundo (evita el escalado del prefab:
+        // con parentscale 2.013 un offset local de -0.9 baja 1.8 m de verdad)
+        driver.transform.localPosition = seatAnchor.InverseTransformPoint(
+            seatAnchor.position + Vector3.up * seatDropWorld);
         driver.transform.localRotation = Quaternion.identity;
 
         Camera camera = Camera.main;
@@ -598,7 +619,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     {
         if (_driver == null) return;
         GameObject oldDriver = _driver;
-        oldDriver.transform.SetParent(_previousParent, true);
+        oldDriver.transform.SetParent(_previousParent, false);
+        oldDriver.transform.localScale = _previousLocalScale; // deshace la compensacion de escala del montaje
         oldDriver.transform.SetPositionAndRotation(position, rotation);
 
         if (_driverController != null) _driverController.enabled = _controllerWasEnabled;

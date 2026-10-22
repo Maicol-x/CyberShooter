@@ -33,18 +33,21 @@ public static class MotoDucatiInstaller
     // La comparacion quita espacios y acentos, asi que estos nombres son seguros.
     static readonly string[] FrontNames =
     {
-        "CAUCHO DE ADELANTE", "CAUCHO DE ADELANTE.003", "CAUCHO DE ADELANTE.004",
-        "CAUCHO DE ADELANTE.005", "CAUCHO DE ATRAS .007",
+        "CAUCHO DE ADELANTE", "CAUCHO DE ADELANTE.001", "CAUCHO DE ADELANTE.002",
+        "CAUCHO DE ADELANTE.007", "CAUCHO DE ADELANTE.008", "CAUCHO DE ADELANTE.009",
     };
     static readonly string[] RearNames =
     {
-        "CAUCHO DE ATRAS .002", "CAUCHO DE ATRAS .003", "CAUCHO DE ATRAS .004",
-        "CAUCHO DE ATRAS .005", "Cilindro.005", "Cilindro.008", "C\u00EDrculo.003",
+        "CAUCHO DE ATRAS .001", "CAUCHO DE ATRAS .008", "CAUCHO DE ATRAS .009",
+        "CAUCHO DE ATRAS .010", "CAUCHO DE ATRAS .011", "CAUCHO DE ATRAS .012",
     };
     static readonly string[] JunkNames =
     {
         "carroseria.014", "carroseria.016", "carroseria.017",
-        "Texto", "Texto.001", "Texto.002", "Texto.003", "WGT_aro", "WGT_aro_suelo",
+        "Texto", "Texto.001", "Texto.002", "Texto.003", "Texto.005", "WGT_aro", "WGT_aro_suelo",
+        "Círculo.006", "Círculo.007",
+        "CAUCHO DE ATRAS .012", // plancha estirada (guia/decal), infla la medida del radio
+        "caucho.003", // plancha 2x2 m pegada a la moto (guia/decal), infla la altura y el largo
     };
 
     static HashSet<string> s_front, s_rear, s_junk;
@@ -145,6 +148,14 @@ public static class MotoDucatiInstaller
 
             Transform frontPivot = BuildWheel(frontLeaves, rootT, toLocal, "Front");
             Transform rearPivot = BuildWheel(rearLeaves, rootT, toLocal, "Rear");
+
+            // ---------- ruedas completas: rin/buje/discos giran con la rueda ----------
+            // los aros metalicos quedaron clasificados como carroceria porque sus
+            // nombres no dicen "caucho"; el pase geometrico los mueve al pivot.
+            GrabWheelMetal(bodyLeaves, frontPivot, frontRadius, rootT, "Front");
+            GrabWheelMetal(bodyLeaves, rearPivot, rearRadius, rootT, "Rear");
+            Debug.Log("[Moto] Piezas metalicas de rueda re-agrupadas (Front/Rear). Carroceria restante: " + bodyLeaves.Count);
+
             Vector3 frontLocal = frontPivot.localPosition;
             Vector3 rearLocal = rearPivot.localPosition;
             s_axleMidHeight = (frontLocal.y + rearLocal.y) * 0.5f * f;
@@ -222,7 +233,7 @@ public static class MotoDucatiInstaller
 
             EditorSceneManager.SaveOpenScenes();
             AssetDatabase.SaveAssets();
-            Debug.Log("[Moto] LISTO. Instancias reemplazadas: " + replaced +
+            Debug.Log("[Moto] LISTO v3 (ruedas metal). Instancias reemplazadas: " + replaced +
                       ". Pulsa Play y entra en la moto con la tecla E.");
         }
         finally
@@ -250,6 +261,37 @@ public static class MotoDucatiInstaller
 
         foreach (Transform p in leaves) p.SetParent(meshes, true);
         return pivot;
+    }
+
+    // Piezas metalicas del aro (rin, bujes, discos, radios) giran con la rueda:
+    // cualquier carroceria cuyo centro caiga cerca del eje (cilindro del radio
+    // de la llanta) pasa al pivot. Se excluyen bastidor y horquillas.
+    static void GrabWheelMetal(List<Transform> bodyLeaves, Transform pivot,
+                               float axleRadius, Transform rootT, string side)
+    {
+        Transform meshes = pivot.Find(side + "WheelVisual").Find(side + "WheelMeshes");
+        Vector3 axle = pivot.position;
+        Vector3 axleAxis = (rootT.rotation * Vector3.right).normalized;
+        float radialLimit = axleRadius * 1.2f + 0.06f;
+        float lateralLimit = 0.13f;
+        List<Transform> grab = new List<Transform>();
+        foreach (Transform p in bodyLeaves)
+        {
+            string n = Norm(p.name);
+            if (n.Contains("TUBERIA") || n.Contains("CHASI")) continue; // bastidor/horquilla
+            Bounds b = BoundsOf(new List<Transform> { p });
+            Vector3 rel = b.center - axle;
+            float axial = Vector3.Dot(rel, axleAxis);
+            float radial = (rel - axleAxis * axial).magnitude;
+            if (Mathf.Abs(axial) <= lateralLimit && radial <= radialLimit)
+                grab.Add(p);
+        }
+        foreach (Transform p in grab)
+        {
+            bodyLeaves.Remove(p);
+            p.SetParent(meshes, true);
+            Debug.Log("[Moto] Aro " + side + "+=" + p.name);
+        }
     }
 
     static Transform Child(Transform parent, string name)
