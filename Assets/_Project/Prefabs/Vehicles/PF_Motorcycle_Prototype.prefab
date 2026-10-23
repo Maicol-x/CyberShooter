@@ -528,20 +528,24 @@ MonoBehaviour:
   autoWheelieAngle: 14
   autoWheelieEndSpeed: 10
   maximumWheelieAngle: 34
+  wheelieSafeTime: 0.9
+  wheelieOverRotateRate: 26
+  wheelieFallAngle: 62
   wheelieStiffness: 18
   wheelieResponse: 20
   wheelieIntegralGain: 1.5
   maximumWheelieRate: 3.2
   maximumWheelieAcceleration: 65
-  handbrakeDeceleration: 2.5
-  driftYawBoost: 1.2
-  driftAlignRate: 2
-  driftAlignRateHighSpeed: 1.65
+  handbrakeDeceleration: 1
+  driftYawBoost: 3
+  driftAlignRate: 1.6
+  driftAlignRateHighSpeed: 1.4
   driftThrottleShare: 0.45
-  driftMaxSlip: 48
+  driftHighSpeedDriveBonus: 0.35
+  driftMaxSlip: 52
   handbrakeAttack: 12
   driftMaximumLean: 42
-  driftYawRate: 1
+  driftYawRate: 1.45
   smokeEnabled: 1
   driftSmoke: {fileID: 0}
   smokeRate: 45
@@ -554,7 +558,7 @@ MonoBehaviour:
   brakeDeceleration: 9
   hardBrakeDeceleration: 15
   rollingResistance: 0.35
-  aerodynamicDrag: 0.004
+  aerodynamicDrag: 0.0015
   steeringResponse: 7
   lowSpeedYawRate: 1.45
   highSpeedYawRate: 0.48

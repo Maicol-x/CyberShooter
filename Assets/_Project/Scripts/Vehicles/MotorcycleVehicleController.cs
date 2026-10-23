@@ -39,29 +39,37 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float autoWheelieAngle = 10f;
     [SerializeField, Min(0f)] private float autoWheelieEndSpeed = 10f;
     [SerializeField, Min(0f)] private float maximumWheelieAngle = 34f;
+    // el caballito manual no es infinito: pasado el tiempo seguro la moto se
+    // sigue yendo para atras y si el piloto no suelta, sale despedido.
+    [SerializeField, Min(0f)] private float wheelieSafeTime = 0.9f;
+    [SerializeField, Min(0f)] private float wheelieOverRotateRate = 26f;
+    [SerializeField, Min(1f)] private float wheelieFallAngle = 62f;
     [SerializeField, Min(0f)] private float wheelieStiffness = 18f;
     [SerializeField, Min(0f)] private float wheelieResponse = 20f;
     [SerializeField, Min(0f)] private float wheelieIntegralGain = 1.5f;
     [SerializeField, Min(0f)] private float maximumWheelieRate = 3.2f;
     [SerializeField, Min(0f)] private float maximumWheelieAcceleration = 65f;
-    [SerializeField, Min(0f)] private float handbrakeDeceleration = 2.5f;
-    [SerializeField, Min(0f)] private float driftYawBoost = 1.2f;
+    [SerializeField, Min(0f)] private float handbrakeDeceleration = 1f;
+    [SerializeField, Min(0f)] private float driftYawBoost = 3f;
     // derrape: la velocidad gira con el rumbo (conserva velocidad) a esta
     // cadencia; mas baja = derrape mas abierto. A mas velocidad se abre un
     // poco mas, para que la moto se tumbe mas cuanto mas rapido entra.
-    [SerializeField, Min(0.1f)] private float driftAlignRate = 2f;
-    [SerializeField, Min(0.1f)] private float driftAlignRateHighSpeed = 1.65f;
+    [SerializeField, Min(0.1f)] private float driftAlignRate = 1.6f;
+    [SerializeField, Min(0.1f)] private float driftAlignRateHighSpeed = 1.4f;
     // con el freno trasero apretado el motor no empuja igual (si no, el
     // derrape aceleraria en vez de mantener la velocidad)
     [SerializeField, Range(0f, 1f)] private float driftThrottleShare = 0.45f;
-    [SerializeField, Min(1f)] private float driftMaxSlip = 48f;
+    // a alta velocidad el derrape consume mas energia; el motor empuja un poco
+    // mas para que la moto mantenga la velocidad en vez de ir frenandose
+    [SerializeField, Range(0f, 0.5f)] private float driftHighSpeedDriveBonus = 0.35f;
+    [SerializeField, Min(1f)] private float driftMaxSlip = 52f;
     // el freno trasero entra progresivamente (no es un interruptor): asi el
     // derrape se siente suelto y no rigido como un cambio de carril
     [SerializeField, Min(0.1f)] private float handbrakeAttack = 12f;
     // en derrape la moto se tumba MAS que en una curva normal; cuanto mas
     // rapido y fuerte es el derrape mas se inclina (se calcula con v * yaw)
     [SerializeField, Min(0f)] private float driftMaximumLean = 42f;
-    [SerializeField, Min(0f)] private float driftYawRate = 1f;
+    [SerializeField, Min(0f)] private float driftYawRate = 1.45f;
 
     [Header("Humo de derrape")]
     [SerializeField] private bool smokeEnabled = true;
@@ -78,7 +86,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float brakeDeceleration = 9f;
     [SerializeField, Min(0f)] private float hardBrakeDeceleration = 15f;
     [SerializeField, Min(0f)] private float rollingResistance = 0.35f;
-    [SerializeField, Min(0f)] private float aerodynamicDrag = 0.004f;
+    [SerializeField, Min(0f)] private float aerodynamicDrag = 0.0015f;
     [SerializeField, Min(0f)] private float steeringResponse = 7f;
     [SerializeField, Min(0f)] private float lowSpeedYawRate = 1.45f;
     [SerializeField, Min(0f)] private float highSpeedYawRate = 0.48f;
@@ -159,6 +167,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     private float _leanAngle;
     private float _rollIntegral;
     private float _pitchIntegral;
+    private float _wheelieHoldTime;
+    private bool _wheelieCrashed;
+    private float _baseLinearDamping;
+    private GUIStyle _speedNumberStyle;
+    private GUIStyle _speedUnitStyle;
     private float _nextNearbySearch;
     private float _messageUntil;
     private string _statusMessage;
@@ -172,6 +185,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     public GameObject Driver { get { return _driver; } }
     public float SpeedMetersPerSecond { get { return body != null ? body.linearVelocity.magnitude : 0f; } }
     public float SpeedKilometersPerHour { get { return SpeedMetersPerSecond * 3.6f; } }
+    // velocidad horizontal: es la que marca un velocimetro y la que importa
+    // para la sensacion de velocidad (no cuenta la caida vertical)
+    public float PlanarSpeedMetersPerSecond { get { return body != null ? Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up).magnitude : 0f; } }
+    public float PlanarSpeedKilometersPerHour { get { return PlanarSpeedMetersPerSecond * 3.6f; } }
     public bool IsGrounded { get { return _frontGrounded || _rearGrounded; } }
     public bool IsDrifting { get; private set; }
     public float InteractionRange { get { return interactionRange; } }
@@ -232,6 +249,9 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.maxAngularVelocity = 7f;
+        // se guarda para quitarlo en el aire: si no, un salto pierde impulso
+        // como si la moto arrastrara un paracaidas.
+        _baseLinearDamping = body.linearDamping;
         // centro de masa a media altura (la moto con piloto lo tiene alto): da
         // transferencia de peso creible en frenadas y caballitos. El valor
         // anterior (0.08) dejaba la moto pegada al suelo como un juguete.
@@ -330,6 +350,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _frontGrounded = ApplySuspension(frontSuspensionPoint, frontWheelPivot, out Vector3 frontNormal);
         _rearGrounded = ApplySuspension(rearSuspensionPoint, rearWheelPivot, out Vector3 rearNormal);
         int groundedWheels = (_frontGrounded ? 1 : 0) + (_rearGrounded ? 1 : 0);
+        // en el aire se quita el damping lineal: conserva el impulso del salto
+        body.linearDamping = groundedWheels > 0 ? _baseLinearDamping : 0f;
         if (_frontGrounded) averageGroundNormal += frontNormal;
         if (_rearGrounded) averageGroundNormal += rearNormal;
         if (averageGroundNormal.sqrMagnitude < 0.001f) averageGroundNormal = Vector3.up;
@@ -484,10 +506,46 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         float pitch = Mathf.Asin(Mathf.Clamp(
             Vector3.Dot(body.rotation * Vector3.forward, groundNormal), -1f, 1f)) * Mathf.Rad2Deg;
 
+        // si el piloto sostiene el caballito manual mas alla de la ventana
+        // segura, el morro sigue subiendo hasta pasarse de largo.
+        // El contador solo corre mientras la moto esta realmente arriba.
+        if (_wheelieInput > 0.5f && speed > 5f && pitch > maximumWheelieAngle - 8f)
+            _wheelieHoldTime += Time.fixedDeltaTime;
+        else
+            _wheelieHoldTime = Mathf.MoveTowards(_wheelieHoldTime, 0f, 3f * Time.fixedDeltaTime);
+
+        float manualWheelie = Mathf.Abs(_wheelieInput) * maximumWheelieAngle;
+        if (Mathf.Abs(_wheelieInput) > 0.5f)
+        {
+            float over = Mathf.Max(0f, _wheelieHoldTime - wheelieSafeTime);
+            manualWheelie = Mathf.Min(
+                maximumWheelieAngle + over * wheelieOverRotateRate,
+                wheelieFallAngle + 15f);
+        }
+
         // caballito automatico al acelerar fuerte desde baja velocidad (GTA)
         float auto = Mathf.InverseLerp(autoWheelieThrottle, 1f, Mathf.Max(0f, _throttleInput));
         auto *= 1f - Mathf.InverseLerp(autoWheelieEndSpeed * 0.4f, autoWheelieEndSpeed, speed);
-        float target = Mathf.Max(auto * autoWheelieAngle, Mathf.Abs(_wheelieInput) * maximumWheelieAngle);
+        float target = Mathf.Max(auto * autoWheelieAngle, manualWheelie);
+
+        // pasado el punto de equilibrio el piloto sale despedido. Solo cuenta
+        // como caballito (rueda trasera apoyada, delantera en el aire): un
+        // salto normal no expulsa a nadie.
+        if (!_wheelieCrashed && _wheelieInput > 0.5f && pitch > wheelieFallAngle &&
+            _rearGrounded && !_frontGrounded)
+        {
+            _wheelieCrashed = true;
+            _wheelieHoldTime = 0f;
+            if (_driver != null)
+            {
+                ForceReleaseDriver("Caballito pasado del punto de equilibrio");
+                ShowMessage("Te pasaste de caballito: saliste despedido.");
+            }
+        }
+        else if (_wheelieCrashed && pitch < 20f)
+        {
+            _wheelieCrashed = false;
+        }
 
         float pitchUpRate = -Vector3.Dot(body.angularVelocity, right);
         float pitchError = (target - pitch) * Mathf.Deg2Rad;
@@ -568,6 +626,12 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         {
             float availableGrip = groundedWheels > 0 ? 1f : 0.2f;
             float driftDrive = Mathf.Lerp(1f, driftThrottleShare, _handbrakeInput);
+            if (_handbrakeInput > 0.01f)
+            {
+                float speedBlend = Mathf.InverseLerp(15f, 30f, planarVelocity.magnitude);
+                driftDrive = Mathf.Lerp(driftDrive,
+                    driftThrottleShare + driftHighSpeedDriveBonus, speedBlend * _handbrakeInput);
+            }
             Vector3 drive = forward * (_throttleInput * acceleration * availableGrip * driftDrive);
             if (_rearGrounded) body.AddForceAtPosition(drive, rearContact, ForceMode.Acceleration);
             else body.AddForce(drive, ForceMode.Acceleration);
@@ -612,9 +676,9 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
                 Vector3 newDir = Vector3.RotateTowards(planarVelocity / speed, forward, stepRad, 0f);
                 Vector3 vertical = Vector3.Project(body.linearVelocity, groundNormal);
                 body.linearVelocity = newDir * speed + vertical;
-                // agarre lateral residual minimo, solo para que el derrape no
-                // quede flotando sin apoyo
-                body.AddForce(-right * lateralSpeed * (lateralGrip * 0.05f), ForceMode.Acceleration);
+                // agarre lateral residual minimo: casi hielo, solo evita que el
+                // cuerpo quede girando sin traslacion (frena muy poco la deriva)
+                body.AddForce(-right * lateralSpeed * (lateralGrip * 0.015f), ForceMode.Acceleration);
             }
             else
             {
@@ -624,7 +688,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         if (planarVelocity.sqrMagnitude > 0.001f)
         {
-            body.AddForce(-planarVelocity.normalized * rollingResistance, ForceMode.Acceleration);
+            // la rodadura solo existe con ruedas en el suelo; en el aire solo
+            // queda la resistencia del aire, para no frenar los saltos.
+            if (groundedWheels > 0)
+                body.AddForce(-planarVelocity.normalized * rollingResistance, ForceMode.Acceleration);
             body.AddForce(-planarVelocity * (planarVelocity.magnitude * aerodynamicDrag), ForceMode.Acceleration);
         }
 
@@ -966,8 +1033,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _previousCameraOffset = _cameraController.offset;
             _cameraController.target = cameraAnchor != null ? cameraAnchor : seatAnchor;
             _cameraController.offset = new Vector3(0.25f, 1.55f, -4.2f);
+            _cameraController.SetSpeedSource(this);
         }
 
+        _wheelieCrashed = false;
+        _wheelieHoldTime = 0f;
         _statusMessage = "Conducción: WASD/flechas, Shift caballito, Espacio derrape, E bajar (detenida).";
         _messageUntil = Time.time + 4f;
         DriverEntered?.Invoke(this, driver);
@@ -1046,6 +1116,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         {
             _cameraController.target = _previousCameraTarget != null ? _previousCameraTarget : oldDriver.transform;
             _cameraController.offset = _previousCameraOffset;
+            _cameraController.SetSpeedSource(null);
         }
 
         _driver = null;
@@ -1098,6 +1169,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         {
             _cameraController.target = _previousCameraTarget;
             _cameraController.offset = _previousCameraOffset;
+            _cameraController.SetSpeedSource(null);
         }
         _driverController = null;
         _driverMotor = null;
@@ -1142,7 +1214,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         if (!showInteractionPrompt) return;
         if (_driver != null)
         {
-            GUI.Label(new Rect(Screen.width * 0.5f - 150f, Screen.height - 78f, 360f, 28f), "E: bajar (solo detenida)   " + SpeedKilometersPerHour.ToString("0") + " km/h");
+            GUI.Label(new Rect(Screen.width * 0.5f - 150f, Screen.height - 78f, 360f, 28f), "E: bajar (solo detenida)");
+            DrawSpeedometer();
         }
         else if (_candidate != null && (transform.position - _candidate.position).sqrMagnitude <= interactionRange * interactionRange)
         {
@@ -1150,6 +1223,48 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         }
         if (!string.IsNullOrEmpty(_statusMessage) && Time.time < _messageUntil)
             GUI.Label(new Rect(Screen.width * 0.5f - 210f, Screen.height - 108f, 460f, 28f), _statusMessage);
+    }
+
+    // velocimetro real: numero grande + barra de velocidad. Se dibuja solo
+    // mientras el jugador conduce.
+    private void DrawSpeedometer()
+    {
+        if (_speedNumberStyle == null)
+        {
+            _speedNumberStyle = new GUIStyle(GUI.skin.label);
+            _speedNumberStyle.fontSize = 44;
+            _speedNumberStyle.fontStyle = FontStyle.Bold;
+            _speedNumberStyle.alignment = TextAnchor.UpperRight;
+            _speedNumberStyle.normal.textColor = Color.white;
+
+            _speedUnitStyle = new GUIStyle(GUI.skin.label);
+            _speedUnitStyle.fontSize = 15;
+            _speedUnitStyle.alignment = TextAnchor.UpperRight;
+            _speedUnitStyle.normal.textColor = new Color(0.75f, 0.82f, 0.9f);
+        }
+
+        float kmh = PlanarSpeedKilometersPerHour;
+        float fraction = Mathf.Clamp01(kmh / (maximumSpeed * 3.6f));
+
+        const float width = 196f;
+        const float height = 104f;
+        Rect panel = new Rect(Screen.width - width - 22f, Screen.height - height - 20f, width, height);
+        Color previous = GUI.color;
+
+        GUI.color = new Color(0.02f, 0.03f, 0.05f, 0.55f);
+        GUI.DrawTexture(panel, Texture2D.whiteTexture);
+        GUI.color = previous;
+
+        GUI.Label(new Rect(panel.x + 10f, panel.y + 0f, panel.width - 22f, 58f), kmh.ToString("0"), _speedNumberStyle);
+        GUI.Label(new Rect(panel.x + 10f, panel.y + 54f, panel.width - 22f, 20f), "km/h", _speedUnitStyle);
+
+        Rect barBackground = new Rect(panel.x + 14f, panel.y + height - 20f, panel.width - 28f, 6f);
+        GUI.color = new Color(1f, 1f, 1f, 0.16f);
+        GUI.DrawTexture(barBackground, Texture2D.whiteTexture);
+        Rect bar = new Rect(barBackground.x, barBackground.y, barBackground.width * fraction, barBackground.height);
+        GUI.color = Color.Lerp(new Color(0.35f, 0.95f, 0.65f), new Color(1f, 0.35f, 0.2f), fraction);
+        GUI.DrawTexture(bar, Texture2D.whiteTexture);
+        GUI.color = previous;
     }
 
     private void ShowMessage(string message)

@@ -36,6 +36,15 @@ public class ThirdPersonCameraController : MonoBehaviour
     [Header("Camera Shake")]
     [SerializeField] private Vector3 shakeOffset = Vector3.zero;
 
+    [Header("FOV por velocidad")]
+    [SerializeField] private bool speedFovEnabled = true;
+    [Tooltip("0 = usa el FOV con el que arranca la camara")]
+    [SerializeField] private float speedFovBase = 0f;
+    [SerializeField] private float speedFovMax = 72f;
+    [Tooltip("Velocidad (km/h) a la que se alcanza el FOV maximo")]
+    [SerializeField] private float speedFovFullKmh = 140f;
+    [SerializeField] private float speedFovSmooth = 4f;
+
     private InputAction _lookAction;
     private bool _ownsLookAction = false;
     private float _currentYaw = 0f;
@@ -43,9 +52,15 @@ public class ThirdPersonCameraController : MonoBehaviour
     private float _currentDistance;
     private float _targetDistance;
     private float _distanceVelocity;
+    private Camera _camera;
+    private float _baseFov;
+    private MotorcycleVehicleController _speedSource;
 
     private void Awake()
     {
+        _camera = GetComponent<Camera>();
+        _baseFov = speedFovBase > 0f ? speedFovBase : (_camera != null ? _camera.fieldOfView : 60f);
+
         if (target == null)
         {
             var player = GameObject.FindWithTag("Player");
@@ -114,6 +129,28 @@ public class ThirdPersonCameraController : MonoBehaviour
         {
             transform.position += transform.rotation * shakeOffset;
         }
+
+        HandleSpeedFov();
+    }
+
+    // Abre un poco el campo de vision a medida que sube la velocidad: es lo que
+    // hace que la moto "se sienta" rapida. En el suelo vuelve al FOV base.
+    private void HandleSpeedFov()
+    {
+        if (!speedFovEnabled || _camera == null) return;
+
+        float kmh = _speedSource != null ? _speedSource.PlanarSpeedKilometersPerHour : 0f;
+        float t = Mathf.Clamp01(kmh / Mathf.Max(1f, speedFovFullKmh));
+        float wanted = Mathf.Lerp(_baseFov, speedFovMax, t * t);
+        float blend = 1f - Mathf.Exp(-speedFovSmooth * Time.deltaTime);
+        _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, wanted, blend);
+    }
+
+    // El vehiculo avisa cuando el jugador conduce para que la camara sepa de
+    // donde leer la velocidad (y lo limpia al bajar).
+    public void SetSpeedSource(MotorcycleVehicleController source)
+    {
+        _speedSource = source;
     }
 
     private void HandleRotation()
