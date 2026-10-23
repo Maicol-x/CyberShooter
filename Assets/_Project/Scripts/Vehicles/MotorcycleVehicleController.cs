@@ -21,10 +21,32 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float suspensionSpring = 32000f;
     [SerializeField, Min(0f)] private float suspensionDamper = 3600f;
     [SerializeField, Min(1f)] private float suspensionForceLimit = 1.8f;
-    [SerializeField, Min(0f)] private float uprightStrength = 13f;
-    [SerializeField, Min(0f)] private float uprightDamping = 4.5f;
-    [SerializeField, Min(0f)] private float maximumUprightAcceleration = 24f;
+    // Control de balanceo en cascada (estilo GTA): el error de angulo pide una
+    // velocidad de giro y el error de velocidad pide par. A diferencia del PD
+    // anterior, en steer=0 el equilibrio es exactamente vertical y es simetrico
+    // hacia ambos lados, sin pelear contra el par de gravedad.
+    [SerializeField, Min(0f)] private float rollStiffness = 8f;
+    [SerializeField, Min(0f)] private float rollResponse = 16f;
+    [SerializeField, Min(0f)] private float rollIntegralGain = 1.5f;
+    [SerializeField, Min(0f)] private float maximumRollRate = 2.6f;
+    [SerializeField, Min(0f)] private float maximumRollAcceleration = 42f;
+    [SerializeField, Min(1f)] private float fallenRollAngle = 55f;
+    [SerializeField, Min(1f)] private float fallenAuthorityMultiplier = 2.2f;
     [SerializeField, Min(0f)] private float lateralGrip = 6f;
+    [SerializeField, Min(0f)] private float driftLateralGrip = 1.4f;
+
+    [Header("Wheelie / derrape")]
+    [SerializeField, Min(0f)] private float autoWheelieThrottle = 0.55f;
+    [SerializeField, Min(0f)] private float autoWheelieAngle = 10f;
+    [SerializeField, Min(0f)] private float autoWheelieEndSpeed = 10f;
+    [SerializeField, Min(0f)] private float maximumWheelieAngle = 34f;
+    [SerializeField, Min(0f)] private float wheelieStiffness = 18f;
+    [SerializeField, Min(0f)] private float wheelieResponse = 20f;
+    [SerializeField, Min(0f)] private float wheelieIntegralGain = 1.5f;
+    [SerializeField, Min(0f)] private float maximumWheelieRate = 3.2f;
+    [SerializeField, Min(0f)] private float maximumWheelieAcceleration = 65f;
+    [SerializeField, Min(0f)] private float handbrakeDeceleration = 3.5f;
+    [SerializeField, Min(0f)] private float driftYawBoost = 2.8f;
 
     [Header("Driving")]
     [SerializeField, Min(1f)] private float maximumSpeed = 22f;
@@ -38,10 +60,13 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float lowSpeedYawRate = 1.45f;
     [SerializeField, Min(0f)] private float highSpeedYawRate = 0.48f;
     [SerializeField, Range(0f, 45f)] private float maximumVisualSteerAngle = 24f;
-    [SerializeField, Range(0f, 15f)] private float maximumLeanAngle = 10f;
+    [SerializeField, Range(0f, 45f)] private float maximumLeanAngle = 26f;
     [SerializeField, Min(0f)] private float leanStartSpeed = 3f;
     [SerializeField, Min(0.1f)] private float leanFullSpeed = 14f;
-    [SerializeField, Min(0.1f)] private float leanResponse = 5f;
+    [SerializeField, Min(0.1f)] private float leanResponse = 9f;
+    // fraccion del angulo de inclinacion que se suma solo en la malla visual
+    // (la fisica ya inclina el cuerpo entero; un extra grande se ve doblado)
+    [SerializeField, Range(0f, 1f)] private float visualLeanShare = 0.2f;
 
     [Header("References")]
     [SerializeField] private Transform visualRoot;
@@ -103,7 +128,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     private float _steerInput;
     private float _throttleInput;
     private float _brakeInput;
+    private float _handbrakeInput;
+    private float _wheelieInput;
     private float _leanAngle;
+    private float _rollIntegral;
+    private float _pitchIntegral;
     private float _nextNearbySearch;
     private float _messageUntil;
     private string _statusMessage;
@@ -127,6 +156,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
     public bool SetControlInput(float throttle, float brake, float steer)
     {
+        return SetControlInput(throttle, brake, steer, 0f, 0f);
+    }
+
+    public bool SetControlInput(float throttle, float brake, float steer, float handbrake, float wheelie)
+    {
         if (_driver == null) return false;
 
         // fuerzas tipo Acceleration no despiertan cuerpos dormidos: con la moto
@@ -138,6 +172,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = Mathf.Clamp(throttle, -1f, 1f);
         _brakeInput = Mathf.Clamp01(brake);
         _steerInput = Mathf.Clamp(steer, -1f, 1f);
+        _handbrakeInput = Mathf.Clamp01(handbrake);
+        _wheelieInput = Mathf.Clamp01(wheelie);
         return true;
     }
 
@@ -147,6 +183,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = 0f;
         _brakeInput = 0f;
         _steerInput = 0f;
+        _handbrakeInput = 0f;
+        _wheelieInput = 0f;
     }
 
     private void Reset()
@@ -167,7 +205,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         body.interpolation = RigidbodyInterpolation.Interpolate;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         body.maxAngularVelocity = 7f;
-        body.centerOfMass = new Vector3(0f, 0.08f, -0.05f);
+        // centro de masa a media altura (la moto con piloto lo tiene alto): da
+        // transferencia de peso creible en frenadas y caballitos. El valor
+        // anterior (0.08) dejaba la moto pegada al suelo como un juguete.
+        body.centerOfMass = new Vector3(0f, 0.32f, -0.05f);
         if (visualRoot != null) _visualBaseRotation = visualRoot.localRotation;
         _initialized = true;
         body.WakeUp(); // garantizar arranque de fisica al montar por primera vez
@@ -190,6 +231,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _throttleInput = 0f;
             _brakeInput = 0f;
             _steerInput = 0f;
+            _handbrakeInput = 0f;
+            _wheelieInput = 0f;
             _hasExternalControlOverride = false;
             return;
         }
@@ -257,9 +300,26 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         if (averageGroundNormal.sqrMagnitude < 0.001f) averageGroundNormal = Vector3.up;
         else averageGroundNormal.Normalize();
 
-        ApplyUprightAssist(averageGroundNormal, groundedWheels);
+        // ejes de trabajo sobre el plano del suelo
+        Vector3 forward = Vector3.ProjectOnPlane(body.rotation * Vector3.forward, averageGroundNormal);
+        if (forward.sqrMagnitude < 0.0001f)
+            forward = Vector3.ProjectOnPlane(body.rotation * Vector3.forward, Vector3.up);
+        forward.Normalize();
+        Vector3 right = Vector3.Cross(averageGroundNormal, forward);
+        if (right.sqrMagnitude < 0.0001f)
+            right = Vector3.ProjectOnPlane(body.rotation * Vector3.right, averageGroundNormal).normalized;
+
+        // sin apoyo no hay control posible: se limpian los integradores
+        if (groundedWheels == 0)
+        {
+            _rollIntegral = 0f;
+            _pitchIntegral = 0f;
+        }
+
+        ApplyRollControl(forward, averageGroundNormal, groundedWheels);
+        ApplyPitchControl(forward, right, averageGroundNormal, groundedWheels);
         ApplySteering(averageGroundNormal, groundedWheels);
-        ApplyDriveForce(groundedWheels);
+        ApplyDriveForce(forward, right, averageGroundNormal, groundedWheels);
         UpdateWheelVisuals();
         UpdateVisualLean();
     }
@@ -270,7 +330,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         groundNormal = Vector3.up;
         if (mount == null || wheelPivot == null) return false;
 
-        Vector3 up = body.rotation * Vector3.up;
+        // El apoyo se mide en vertical de mundo, NO a lo largo del eje de la moto:
+        // con la moto tumbada 45 grados un rayo inclinado deja de tocar el suelo,
+        // el control de balanceo se apagaba y la moto quedaba tirada de costado.
+        Vector3 up = Vector3.up;
         Vector3 origin = mount.position + up * 0.3f;
         float castDistance = 0.3f + suspensionRestLength + suspensionDroop + wheelRadius;
         int hitCount = Physics.RaycastNonAlloc(origin, -up, _groundHits, castDistance, groundLayers, QueryTriggerInteraction.Ignore);
@@ -310,50 +373,84 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         return false;
     }
 
-    private void ApplyUprightAssist(Vector3 groundNormal, int groundedWheels)
+    private void ApplyRollControl(Vector3 forward, Vector3 groundNormal, int groundedWheels)
     {
         if (groundedWheels == 0) return;
-        if (groundNormal.sqrMagnitude < 0.001f) groundNormal = Vector3.up;
-        else groundNormal.Normalize();
 
-        Vector3 projectedForward = Vector3.ProjectOnPlane(body.rotation * Vector3.forward, groundNormal);
-        if (projectedForward.sqrMagnitude < 0.001f) return;
-        projectedForward.Normalize();
-
-        // Roll objetivo: la moto "se inclina" hacia la curva dentro de un tope en
-        // lugar de caer hacia el lado. Sigue la misma convencion de signo que el
-        // lean visual (-steer), asi fisica y cosmetica coinciden.
         Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
-        float speed = Mathf.Abs(Vector3.Dot(planarVelocity, projectedForward));
-        float rollFactor = Mathf.Clamp01(speed / Mathf.Max(0.1f, leanFullSpeed));
-        float rollTarget = -_steerInput * maximumLeanAngle * rollFactor * 1.6f;
-        rollTarget = Mathf.Clamp(rollTarget, -maximumLeanAngle * 3f, maximumLeanAngle * 3f);
-        Vector3 targetUp = Quaternion.AngleAxis(rollTarget, projectedForward) * groundNormal;
+        float speed = Mathf.Abs(Vector3.Dot(planarVelocity, forward));
+        float leanBlend = Mathf.InverseLerp(leanStartSpeed,
+            Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed), speed);
 
-        Quaternion desired = Quaternion.LookRotation(projectedForward, targetUp);
-        Quaternion difference = desired * Quaternion.Inverse(body.rotation);
-        difference.ToAngleAxis(out float angle, out Vector3 axis);
+        // inclinacion pedida: el piloto tumba la moto hacia la curva
+        float targetRoll = -_steerInput * maximumLeanAngle * leanBlend;
 
-        if (angle > 180f)
+        // angulo de balanceo medido con el eje derecho del cuerpo: es inmune al
+        // cabeceo (caballito), a diferencia de SignedAngle sobre "up", que
+        // confundia levantar el morro con inclinarse de costado.
+        Vector3 bodyRight = body.rotation * Vector3.right;
+        float roll = Mathf.Asin(Mathf.Clamp(Vector3.Dot(bodyRight, groundNormal), -1f, 1f)) * Mathf.Rad2Deg;
+        float rollRate = Vector3.Dot(body.angularVelocity, forward);
+
+        bool fallen = Mathf.Abs(roll) > fallenRollAngle;
+        float stiffness = rollStiffness * (fallen ? fallenAuthorityMultiplier : 1f);
+        float response = rollResponse * (fallen ? fallenAuthorityMultiplier : 1f);
+        float authority = maximumRollAcceleration * (fallen ? fallenAuthorityMultiplier : 1f);
+
+        // integral con anti-windup: solo corrige con error pequeño y sin
+        // velocidad de giro (regimen), para no "cargarse" en las transiciones
+        float errorRad = (targetRoll - roll) * Mathf.Deg2Rad;
+        if (Mathf.Abs(errorRad) < 0.22f && Mathf.Abs(rollRate) < 0.4f)
         {
-            angle = 360f - angle;
-            axis = -axis;
+            _rollIntegral = Mathf.Clamp(
+                _rollIntegral + errorRad * rollIntegralGain * Time.fixedDeltaTime,
+                -0.45f, 0.45f);
+        }
+        else if (Mathf.Abs(errorRad) > 0.3f)
+        {
+            _rollIntegral = Mathf.MoveTowards(_rollIntegral, 0f, 2f * Time.fixedDeltaTime);
         }
 
-        // Estado "volcada" (mas de ~50 grados del eje vertical): refuerzo de
-        // recuperacion. Sin esto la moto queda arrastrada de costado.
-        bool fallen = angle > 50f;
-        float strength = uprightStrength * (fallen ? 3f : 1f);
-        float authority = maximumUprightAcceleration * (fallen ? 2.5f : 1f);
+        // cascada: error de angulo -> velocidad de giro objetivo -> par
+        float targetRate = Mathf.Clamp(errorRad * stiffness + _rollIntegral,
+            -maximumRollRate, maximumRollRate);
+        float torque = Mathf.Clamp((targetRate - rollRate) * response, -authority, authority);
+        body.AddTorque(forward * torque, ForceMode.Acceleration);
+    }
 
-        Vector3 tiltAngularVelocity = Vector3.ProjectOnPlane(body.angularVelocity, groundNormal);
-        Vector3 tiltAxis = Vector3.ProjectOnPlane(axis, groundNormal);
-        if (tiltAxis.sqrMagnitude < 0.0001f) return;
-        tiltAxis.Normalize();
-        Vector3 correction = tiltAxis * (angle * Mathf.Deg2Rad * strength) -
-                             tiltAngularVelocity * uprightDamping;
-        correction = Vector3.ClampMagnitude(correction, authority);
-        body.AddTorque(correction, ForceMode.Acceleration);
+    private void ApplyPitchControl(Vector3 forward, Vector3 right, Vector3 groundNormal, int groundedWheels)
+    {
+        if (groundedWheels == 0) return;
+
+        Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
+        float speed = Mathf.Abs(Vector3.Dot(planarVelocity, forward));
+
+        // angulo del morro respecto del suelo (+ = levantado)
+        float pitch = Mathf.Asin(Mathf.Clamp(
+            Vector3.Dot(body.rotation * Vector3.forward, groundNormal), -1f, 1f)) * Mathf.Rad2Deg;
+
+        // caballito automatico al acelerar fuerte desde baja velocidad (GTA)
+        float auto = Mathf.InverseLerp(autoWheelieThrottle, 1f, Mathf.Max(0f, _throttleInput));
+        auto *= 1f - Mathf.InverseLerp(autoWheelieEndSpeed * 0.4f, autoWheelieEndSpeed, speed);
+        float target = Mathf.Max(auto * autoWheelieAngle, Mathf.Abs(_wheelieInput) * maximumWheelieAngle);
+
+        float pitchUpRate = -Vector3.Dot(body.angularVelocity, right);
+        float pitchError = (target - pitch) * Mathf.Deg2Rad;
+        if (Mathf.Abs(pitchError) < 0.2f && Mathf.Abs(pitchUpRate) < 0.4f)
+        {
+            _pitchIntegral = Mathf.Clamp(
+                _pitchIntegral + pitchError * wheelieIntegralGain * Time.fixedDeltaTime,
+                -0.4f, 0.4f);
+        }
+        else if (Mathf.Abs(pitchError) > 0.3f)
+        {
+            _pitchIntegral = Mathf.MoveTowards(_pitchIntegral, 0f, 2f * Time.fixedDeltaTime);
+        }
+        float desiredRate = Mathf.Clamp(pitchError * wheelieStiffness + _pitchIntegral,
+            -maximumWheelieRate, maximumWheelieRate);
+        float torqueUp = Mathf.Clamp((desiredRate - pitchUpRate) * wheelieResponse,
+            -maximumWheelieAcceleration, maximumWheelieAcceleration);
+        body.AddTorque(right * -torqueUp, ForceMode.Acceleration);
     }
 
     private void ApplySteering(Vector3 groundNormal, int groundedWheels)
@@ -362,40 +459,70 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         float forwardSpeed = Vector3.Dot(body.linearVelocity, body.rotation * Vector3.forward);
         float normalizedSpeed = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / maximumSpeed);
         float directionSign = forwardSpeed < -0.2f ? -1f : 1f;
-        float targetYawRate = _steerInput * Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed) * directionSign;
+        float desiredYawRate = Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed);
+        // tope fisico: pedir un giro que exija mas inclinacion que la maxima
+        // tumba la moto de mas y el control ya no la puede sostener. El limite
+        // sale de la inclinacion maxima: omega = g * tan(lean) / v.
+        float leanLimit = maximumLeanAngle * 0.9f * Mathf.Deg2Rad;
+        float maxYawForLean = 9.81f * Mathf.Tan(leanLimit) /
+                              Mathf.Max(2f, Mathf.Abs(forwardSpeed));
+        desiredYawRate = Mathf.Min(desiredYawRate, maxYawForLean);
+        float targetYawRate = _steerInput * desiredYawRate * directionSign;
         // Pequeño fraude anti-vuelco: mientras el cuerpo esta profusamente
         // inclinado la orientacion (yaw) pierde autoridad y gana el
-        // recobro de ApplyUprightAssist, evitando girar boca abajo.
+        // recobro de ApplyRollControl, evitando girar boca abajo.
         float uprightness = Vector3.Dot(body.rotation * Vector3.up, groundNormal);
         float yawAuthority = uprightness < 0.3f ? 0.25f : 1f;
+        // en caballito la rueda delantera no esta apoyada: casi no direcciona
+        if (!_frontGrounded) yawAuthority *= 0.35f;
         float currentYawRate = Vector3.Dot(body.angularVelocity, groundNormal);
         float yawAcceleration = Mathf.Clamp((targetYawRate - currentYawRate) * steeringResponse * yawAuthority, -8f, 8f);
+        // con el freno trasero apretado la cola se abre y la moto derrapa
+        yawAcceleration += _handbrakeInput * _steerInput * driftYawBoost;
         body.AddTorque(groundNormal * yawAcceleration, ForceMode.Acceleration);
     }
 
-    private void ApplyDriveForce(int groundedWheels)
+    private void ApplyDriveForce(Vector3 forward, Vector3 right, Vector3 groundNormal, int groundedWheels)
     {
-        Vector3 forward = body.rotation * Vector3.forward;
-        Vector3 right = body.rotation * Vector3.right;
-        Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
+        Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
         float forwardSpeed = Vector3.Dot(planarVelocity, forward);
-        float maxSpeed = _throttleInput < 0f ? reverseSpeed : maximumSpeed;
+        float driveLimit = _throttleInput < 0f ? reverseSpeed : maximumSpeed;
+
+        Vector3 rearContact = rearWheelPivot != null
+            ? rearWheelPivot.position - body.rotation * Vector3.up * wheelRadius
+            : body.worldCenterOfMass;
+
+        // el empuje va en el punto de contacto trasero, no en el centro de masa:
+        // asi la moto levanta el morro sola al acelerar (transferencia de peso real)
+        if (Mathf.Abs(_throttleInput) > 0.001f && Mathf.Abs(forwardSpeed) < driveLimit)
+        {
+            float availableGrip = groundedWheels > 0 ? 1f : 0.2f;
+            Vector3 drive = forward * (_throttleInput * acceleration * availableGrip);
+            if (_rearGrounded) body.AddForceAtPosition(drive, rearContact, ForceMode.Acceleration);
+            else body.AddForce(drive, ForceMode.Acceleration);
+        }
 
         if (_brakeInput > 0f && planarVelocity.sqrMagnitude > 0.01f)
         {
             float deceleration = Mathf.Lerp(brakeDeceleration, hardBrakeDeceleration, _brakeInput);
             body.AddForce(-planarVelocity.normalized * deceleration, ForceMode.Acceleration);
         }
-        else if (Mathf.Abs(_throttleInput) > 0.001f && Mathf.Abs(forwardSpeed) < maxSpeed)
+
+        // freno trasero (espacio): frena, pero no clava la moto en seco
+        if (_handbrakeInput > 0.001f && groundedWheels > 0)
         {
-            float availableGrip = groundedWheels > 0 ? 1f : 0.2f;
-            body.AddForce(forward * (_throttleInput * acceleration * availableGrip), ForceMode.Acceleration);
+            float brakeSign = forwardSpeed < 0f ? -1f : 1f;
+            Vector3 rearDrag = -forward * (brakeSign * handbrakeDeceleration * _handbrakeInput);
+            if (_rearGrounded) body.AddForceAtPosition(rearDrag, rearContact, ForceMode.Acceleration);
+            else body.AddForce(rearDrag, ForceMode.Acceleration);
         }
 
         if (groundedWheels > 0)
         {
+            // el freno trasero suelta agarre lateral: ahi nace el derrape
             float lateralSpeed = Vector3.Dot(planarVelocity, right);
-            body.AddForce(-right * lateralSpeed * lateralGrip, ForceMode.Acceleration);
+            float grip = Mathf.Lerp(lateralGrip, driftLateralGrip, _handbrakeInput);
+            body.AddForce(-right * lateralSpeed * grip, ForceMode.Acceleration);
         }
 
         if (planarVelocity.sqrMagnitude > 0.001f)
@@ -404,7 +531,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             body.AddForce(-planarVelocity * (planarVelocity.magnitude * aerodynamicDrag), ForceMode.Acceleration);
         }
 
-        Vector3 currentPlanarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
+        Vector3 currentPlanarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
         float currentForwardSpeed = Vector3.Dot(currentPlanarVelocity, forward);
         float activeLimit = currentForwardSpeed < 0f ? reverseSpeed : maximumSpeed;
         if (Mathf.Abs(currentForwardSpeed) > activeLimit)
@@ -437,7 +564,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         if (visualRoot == null) return;
         float speed = Mathf.Abs(Vector3.Dot(body.linearVelocity, body.rotation * Vector3.forward));
         float speedRatio = Mathf.InverseLerp(leanStartSpeed, Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed), speed);
-        float targetLean = -_steerInput * maximumLeanAngle * speedRatio;
+        float targetLean = -_steerInput * maximumLeanAngle * speedRatio * visualLeanShare;
         float blend = 1f - Mathf.Exp(-leanResponse * Time.fixedDeltaTime);
         _leanAngle = Mathf.Lerp(_leanAngle, targetLean, blend);
         visualRoot.localRotation = _visualBaseRotation * Quaternion.Euler(0f, 0f, _leanAngle);
@@ -490,10 +617,20 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         else
         {
             _throttleInput = Mathf.Clamp(y, -1f, 1f);
-            bool hardBrake = keyboard != null && keyboard.spaceKey.isPressed;
-            if (gamepad != null) hardBrake = hardBrake || gamepad.leftTrigger.ReadValue() > 0.15f;
-            _brakeInput = hardBrake ? 1f : 0f;
+            _brakeInput = 0f;
         }
+
+        // Espacio / LT: freno trasero a fondo -> derrape.
+        bool handbrake = keyboard != null && keyboard.spaceKey.isPressed;
+        // Shift / RB: caballito manual.
+        bool wheelie = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
+        if (gamepad != null)
+        {
+            handbrake = handbrake || gamepad.leftTrigger.ReadValue() > 0.15f;
+            wheelie = wheelie || gamepad.rightShoulder.isPressed;
+        }
+        _handbrakeInput = handbrake ? 1f : 0f;
+        _wheelieInput = wheelie ? 1f : 0f;
 
         interactPressed = _interactAction != null && _interactAction.WasPressedThisFrame();
         if (!interactPressed) interactPressed = keyboard != null && keyboard.eKey.wasPressedThisFrame;
@@ -570,7 +707,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _cameraController.offset = new Vector3(0.25f, 1.55f, -4.2f);
         }
 
-        _statusMessage = "Conducción activada: WASD/flechas, Espacio frena, E baja (detenida).";
+        _statusMessage = "Conducción: WASD/flechas, Shift caballito, Espacio derrape, E bajar (detenida).";
         _messageUntil = Time.time + 4f;
         DriverEntered?.Invoke(this, driver);
         return true;
@@ -668,6 +805,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = 0f;
         _brakeInput = 0f;
         _steerInput = 0f;
+        _handbrakeInput = 0f;
+        _wheelieInput = 0f;
         _statusMessage = "Has bajado de la motocicleta.";
         _messageUntil = Time.time + 3f;
         DriverExited?.Invoke(this, oldDriver);
@@ -712,6 +851,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = 0f;
         _brakeInput = 0f;
         _steerInput = 0f;
+        _handbrakeInput = 0f;
+        _wheelieInput = 0f;
     }
 
     private void OnDisable()
@@ -790,10 +931,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
     private void OnValidate()
     {
-        maximumUprightAcceleration = Mathf.Max(0f, maximumUprightAcceleration);
-        maximumLeanAngle = Mathf.Clamp(maximumLeanAngle, 0f, 15f);
+        maximumLeanAngle = Mathf.Clamp(maximumLeanAngle, 0f, 45f);
+        maximumWheelieAngle = Mathf.Clamp(maximumWheelieAngle, 0f, 60f);
         leanStartSpeed = Mathf.Max(0f, leanStartSpeed);
         leanFullSpeed = Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed);
         leanResponse = Mathf.Max(0.1f, leanResponse);
+        autoWheelieEndSpeed = Mathf.Max(0.1f, autoWheelieEndSpeed);
     }
 }

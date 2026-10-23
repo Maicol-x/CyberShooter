@@ -516,10 +516,26 @@ MonoBehaviour:
   suspensionSpring: 32000
   suspensionDamper: 3600
   suspensionForceLimit: 1.8
-  uprightStrength: 13
-  uprightDamping: 4.5
-  maximumUprightAcceleration: 24
+  rollStiffness: 8
+  rollResponse: 16
+  rollIntegralGain: 1.5
+  maximumRollRate: 2.6
+  maximumRollAcceleration: 42
+  fallenRollAngle: 55
+  fallenAuthorityMultiplier: 2.2
   lateralGrip: 6
+  driftLateralGrip: 1.4
+  autoWheelieThrottle: 0.55
+  autoWheelieAngle: 14
+  autoWheelieEndSpeed: 10
+  maximumWheelieAngle: 34
+  wheelieStiffness: 18
+  wheelieResponse: 20
+  wheelieIntegralGain: 1.5
+  maximumWheelieRate: 3.2
+  maximumWheelieAcceleration: 65
+  handbrakeDeceleration: 3.5
+  driftYawBoost: 2.8
   maximumSpeed: 22
   reverseSpeed: 3
   acceleration: 7
@@ -531,10 +547,11 @@ MonoBehaviour:
   lowSpeedYawRate: 1.45
   highSpeedYawRate: 0.48
   maximumVisualSteerAngle: 24
-  maximumLeanAngle: 10
+  maximumLeanAngle: 30
   leanStartSpeed: 3
   leanFullSpeed: 14
   leanResponse: 5
+  visualLeanShare: 0.15
   visualRoot: {fileID: 7076974228612369973}
   frontSuspensionPoint: {fileID: 6325308050137822276}
   rearSuspensionPoint: {fileID: 5689639980217627876}
@@ -554,6 +571,7 @@ MonoBehaviour:
   moveActionName: Move
   interactActionName: Interact
   drawSuspensionGizmos: 1
+  seatDropWorld: 0.9
 --- !u!1 &5110166993880871133
 GameObject:
   m_ObjectHideFlags: 0

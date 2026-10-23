@@ -9,7 +9,7 @@ namespace CyberShooter.Editor
 {
     public static class VehiclePrototypeValidation
     {
-        private const string PrefabPath = "Assets/_Project/Prefabs/Vehicles/PF_Motocicleta_Ducati.prefab";
+        private const string PrefabPath = "Assets/_Project/Prefabs/Vehicles/PF_Motorcycle_Prototype.prefab";
         private const string RegionScenePath = "Assets/_Project/Scenes/World/R01_Applacian/R01_Terrain.unity";
 
         [MenuItem("CyberShooter/Vehicles/Validate Motorcycle Prototype")]
@@ -31,12 +31,13 @@ namespace CyberShooter.Editor
             float maximumLean = serializedController.FindProperty("maximumLeanAngle").floatValue;
             float leanStartSpeed = serializedController.FindProperty("leanStartSpeed").floatValue;
             float leanFullSpeed = serializedController.FindProperty("leanFullSpeed").floatValue;
-            float maximumUprightAcceleration =
-                serializedController.FindProperty("maximumUprightAcceleration").floatValue;
-            if (maximumLean > 15f || leanStartSpeed < 0f || leanFullSpeed <= leanStartSpeed ||
-                maximumUprightAcceleration <= 0f)
+            float rollStiffness = serializedController.FindProperty("rollStiffness").floatValue;
+            float rollResponse = serializedController.FindProperty("rollResponse").floatValue;
+            float maximumRollAcceleration = serializedController.FindProperty("maximumRollAcceleration").floatValue;
+            if (maximumLean > 45f || leanStartSpeed < 0f || leanFullSpeed <= leanStartSpeed ||
+                rollStiffness <= 0f || rollResponse <= 0f || maximumRollAcceleration <= 0f)
             {
-                throw new InvalidOperationException("Motorcycle lean and upright-assist tuning is outside its safe arcade range.");
+                throw new InvalidOperationException("Motorcycle lean and balance tuning is outside its safe arcade range.");
             }
 
             Collider[] colliders = prefab.GetComponentsInChildren<Collider>(true);
