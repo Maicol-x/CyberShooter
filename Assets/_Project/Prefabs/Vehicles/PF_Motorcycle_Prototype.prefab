@@ -455,7 +455,7 @@ Rigidbody:
   m_GameObject: {fileID: 4324284555834827614}
   serializedVersion: 5
   m_Mass: 220
-  m_LinearDamping: 0.12
+  m_LinearDamping: 0.04
   m_AngularDamping: 2.4
   m_CenterOfMass: {x: 0, y: 0, z: 0}
   m_InertiaTensor: {x: 1, y: 1, z: 1}
@@ -534,24 +534,27 @@ MonoBehaviour:
   maximumWheelieRate: 3.2
   maximumWheelieAcceleration: 65
   handbrakeDeceleration: 2.5
-  driftYawBoost: 2.6
-  driftLateralGrip: 0.7
+  driftYawBoost: 1.2
+  driftAlignRate: 2
+  driftAlignRateHighSpeed: 1.65
+  driftThrottleShare: 0.45
   driftMaxSlip: 48
   handbrakeAttack: 12
-  driftLeanScale: 0.85
+  driftMaximumLean: 42
+  driftYawRate: 1
   smokeEnabled: 1
   driftSmoke: {fileID: 0}
   smokeRate: 45
   smokeLifetime: 0.9
   smokeSize: 0.5
   smokeColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.35}
-  maximumSpeed: 22
+  maximumSpeed: 40
   reverseSpeed: 3
-  acceleration: 7
+  acceleration: 9.5
   brakeDeceleration: 9
   hardBrakeDeceleration: 15
   rollingResistance: 0.35
-  aerodynamicDrag: 0.006
+  aerodynamicDrag: 0.004
   steeringResponse: 7
   lowSpeedYawRate: 1.45
   highSpeedYawRate: 0.48

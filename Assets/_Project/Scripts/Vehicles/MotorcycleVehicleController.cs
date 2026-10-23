@@ -45,13 +45,23 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float maximumWheelieRate = 3.2f;
     [SerializeField, Min(0f)] private float maximumWheelieAcceleration = 65f;
     [SerializeField, Min(0f)] private float handbrakeDeceleration = 2.5f;
-    [SerializeField, Min(0f)] private float driftYawBoost = 2.2f;
-    [SerializeField, Min(0f)] private float driftLateralGrip = 0.7f;
+    [SerializeField, Min(0f)] private float driftYawBoost = 1.2f;
+    // derrape: la velocidad gira con el rumbo (conserva velocidad) a esta
+    // cadencia; mas baja = derrape mas abierto. A mas velocidad se abre un
+    // poco mas, para que la moto se tumbe mas cuanto mas rapido entra.
+    [SerializeField, Min(0.1f)] private float driftAlignRate = 2f;
+    [SerializeField, Min(0.1f)] private float driftAlignRateHighSpeed = 1.65f;
+    // con el freno trasero apretado el motor no empuja igual (si no, el
+    // derrape aceleraria en vez de mantener la velocidad)
+    [SerializeField, Range(0f, 1f)] private float driftThrottleShare = 0.45f;
     [SerializeField, Min(1f)] private float driftMaxSlip = 48f;
     // el freno trasero entra progresivamente (no es un interruptor): asi el
     // derrape se siente suelto y no rigido como un cambio de carril
-    [SerializeField, Min(0.1f)] private float handbrakeAttack = 10f;
-    [SerializeField, Range(0f, 1f)] private float driftLeanScale = 0.85f;
+    [SerializeField, Min(0.1f)] private float handbrakeAttack = 12f;
+    // en derrape la moto se tumba MAS que en una curva normal; cuanto mas
+    // rapido y fuerte es el derrape mas se inclina (se calcula con v * yaw)
+    [SerializeField, Min(0f)] private float driftMaximumLean = 42f;
+    [SerializeField, Min(0f)] private float driftYawRate = 1f;
 
     [Header("Humo de derrape")]
     [SerializeField] private bool smokeEnabled = true;
@@ -62,13 +72,13 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField] private Color smokeColor = new Color(0.78f, 0.78f, 0.78f, 0.35f);
 
     [Header("Driving")]
-    [SerializeField, Min(1f)] private float maximumSpeed = 22f;
+    [SerializeField, Min(1f)] private float maximumSpeed = 40f;
     [SerializeField, Min(0f)] private float reverseSpeed = 3f;
-    [SerializeField, Min(0f)] private float acceleration = 7f;
+    [SerializeField, Min(0f)] private float acceleration = 9.5f;
     [SerializeField, Min(0f)] private float brakeDeceleration = 9f;
     [SerializeField, Min(0f)] private float hardBrakeDeceleration = 15f;
     [SerializeField, Min(0f)] private float rollingResistance = 0.35f;
-    [SerializeField, Min(0f)] private float aerodynamicDrag = 0.006f;
+    [SerializeField, Min(0f)] private float aerodynamicDrag = 0.004f;
     [SerializeField, Min(0f)] private float steeringResponse = 7f;
     [SerializeField, Min(0f)] private float lowSpeedYawRate = 1.45f;
     [SerializeField, Min(0f)] private float highSpeedYawRate = 0.48f;
@@ -409,9 +419,26 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed), speed);
 
         // inclinacion pedida: el piloto tumba la moto hacia la curva. Al
-        // derrapar se endereza un poco (la moto desliza, no "carvea")
-        float leanScale = Mathf.Lerp(1f, driftLeanScale, _handbrakeInput);
-        float targetRoll = -_steerInput * maximumLeanAngle * leanBlend * leanScale;
+        // derrapar la moto se tumba MAS, y cuanto mayor es la velocidad y la
+        // fuerza del derrape mas se inclina (no basta con apretar espacio).
+        float normalLean = _steerInput * maximumLeanAngle * leanBlend;
+        float targetRoll = -normalLean;
+        if (_handbrakeInput > 0.01f && speed > 3f)
+        {
+            // inclinacion que pide el giro real: tan(lean) = v * omega / g
+            float yaw = Vector3.Dot(body.angularVelocity, groundNormal);
+            float physicalLean = Mathf.Atan2(speed * Mathf.Abs(yaw), 9.81f) * Mathf.Rad2Deg;
+            // y la fuerza del derrape: mas velocidad + mas freno trasero = mas tumbada
+            float intensity = Mathf.Clamp01(speed / 26f) * Mathf.Clamp01(_handbrakeInput);
+            float driftLean = Mathf.Min(
+                Mathf.Lerp(maximumLeanAngle * 0.85f, driftMaximumLean, intensity),
+                physicalLean);
+            // la direccion la manda el giro real (asi el contravolante no
+            // endereza la moto de golpe); si aun no gira, el volante
+            float leanDirection = Mathf.Abs(yaw) > 0.12f ? -Mathf.Sign(yaw) : -Mathf.Sign(_steerInput);
+            float driftBlend = Mathf.Clamp01(_handbrakeInput * Mathf.InverseLerp(3f, 7f, speed));
+            targetRoll = leanDirection * Mathf.Lerp(Mathf.Abs(normalLean), driftLean, driftBlend);
+        }
 
         // angulo de balanceo medido con el eje derecho del cuerpo: es inmune al
         // cabeceo (caballito), a diferencia de SignedAngle sobre "up", que
@@ -481,20 +508,35 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         body.AddTorque(right * -torqueUp, ForceMode.Acceleration);
     }
 
+    // Velocidad de giro (yaw) que pide la moto a una velocidad dada. Sin freno
+    // trasero respeta el tope fisico de la inclinacion maxima: pedir mas giro
+    // del que sostiene la tumba maxima vuelca la moto. Con el freno trasero
+    // apretado ese tope sube y la cola se abre de verdad, sobre todo a alta
+    // velocidad y con gas (asi el derrape no es solo "apretar espacio").
+    private float DesiredYawRate(float speed)
+    {
+        float normalizedSpeed = Mathf.Clamp01(speed / maximumSpeed);
+        float rate = Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed);
+        float leanLimit = maximumLeanAngle * 0.9f * Mathf.Deg2Rad;
+        float maxYawForLean = 9.81f * Mathf.Tan(leanLimit) / Mathf.Max(2f, speed);
+        rate = Mathf.Min(rate, maxYawForLean);
+
+        if (_handbrakeInput > 0.01f && speed > 3f)
+        {
+            float speedBlend = Mathf.InverseLerp(4f, 22f, speed);
+            float throttleBlend = 1f + 0.2f * Mathf.Max(0f, _throttleInput);
+            float driftRate = Mathf.Lerp(lowSpeedYawRate * 0.5f, driftYawRate, speedBlend);
+            rate = Mathf.Max(rate, driftRate * throttleBlend * _handbrakeInput);
+        }
+        return rate;
+    }
+
     private void ApplySteering(Vector3 groundNormal, int groundedWheels)
     {
         if (groundedWheels == 0) return;
         float forwardSpeed = Vector3.Dot(body.linearVelocity, body.rotation * Vector3.forward);
-        float normalizedSpeed = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / maximumSpeed);
         float directionSign = forwardSpeed < -0.2f ? -1f : 1f;
-        float desiredYawRate = Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed);
-        // tope fisico: pedir un giro que exija mas inclinacion que la maxima
-        // tumba la moto de mas y el control ya no la puede sostener. El limite
-        // sale de la inclinacion maxima: omega = g * tan(lean) / v.
-        float leanLimit = maximumLeanAngle * 0.9f * Mathf.Deg2Rad;
-        float maxYawForLean = 9.81f * Mathf.Tan(leanLimit) /
-                              Mathf.Max(2f, Mathf.Abs(forwardSpeed));
-        desiredYawRate = Mathf.Min(desiredYawRate, maxYawForLean);
+        float desiredYawRate = DesiredYawRate(Mathf.Abs(forwardSpeed));
         float targetYawRate = _steerInput * desiredYawRate * directionSign;
         // Pequeño fraude anti-vuelco: mientras el cuerpo esta profusamente
         // inclinado la orientacion (yaw) pierde autoridad y gana el
@@ -525,7 +567,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         if (Mathf.Abs(_throttleInput) > 0.001f && Mathf.Abs(forwardSpeed) < driveLimit)
         {
             float availableGrip = groundedWheels > 0 ? 1f : 0.2f;
-            Vector3 drive = forward * (_throttleInput * acceleration * availableGrip);
+            float driftDrive = Mathf.Lerp(1f, driftThrottleShare, _handbrakeInput);
+            Vector3 drive = forward * (_throttleInput * acceleration * availableGrip * driftDrive);
             if (_rearGrounded) body.AddForceAtPosition(drive, rearContact, ForceMode.Acceleration);
             else body.AddForce(drive, ForceMode.Acceleration);
         }
@@ -547,17 +590,36 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         if (groundedWheels > 0)
         {
-            // el freno trasero suelta agarre lateral: ahi nace el derrape. Si el
-            // deslizamiento crece demasiado el agarre vuelve solo, asi el derrape
-            // se puede sostener sin trompear (antes era un interruptor seco).
             float lateralSpeed = Vector3.Dot(planarVelocity, right);
-            float slipDeg = planarVelocity.sqrMagnitude > 0.25f
-                ? Mathf.Abs(Vector3.SignedAngle(forward, planarVelocity.normalized, groundNormal))
+            float speed = planarVelocity.magnitude;
+            float slipRad = speed > 0.5f
+                ? Vector3.Angle(planarVelocity / speed, forward) * Mathf.Deg2Rad
                 : 0f;
-            float recovery = Mathf.InverseLerp(driftMaxSlip * 0.7f, driftMaxSlip * 1.4f, slipDeg);
-            float driftGrip = Mathf.Lerp(driftLateralGrip, lateralGrip, recovery);
-            float grip = Mathf.Lerp(lateralGrip, driftGrip, _handbrakeInput);
-            body.AddForce(-right * lateralSpeed * grip, ForceMode.Acceleration);
+
+            if (_handbrakeInput > 0.01f && speed > 1.5f)
+            {
+                // Derrape estilo GTA: en vez de frenar la velocidad de costado
+                // (que se comia 2/3 de la velocidad), la velocidad GIRA hacia el
+                // rumbo manteniendo su magnitud. El angulo de derrape queda en el
+                // equilibrio entre el giro que pide la moto y esta alineacion:
+                // a mas velocidad, derrape algo mas abierto; y si se pasa del
+                // limite, la alineacion se acelera para no trompear.
+                float alignRate = Mathf.Lerp(driftAlignRate, driftAlignRateHighSpeed,
+                    Mathf.Clamp01(speed / 30f));
+                float overSlip = Mathf.Max(0f, slipRad * Mathf.Rad2Deg - driftMaxSlip);
+                alignRate *= 1f + 3f * overSlip / Mathf.Max(1f, driftMaxSlip);
+                float stepRad = slipRad * alignRate * Time.fixedDeltaTime * _handbrakeInput;
+                Vector3 newDir = Vector3.RotateTowards(planarVelocity / speed, forward, stepRad, 0f);
+                Vector3 vertical = Vector3.Project(body.linearVelocity, groundNormal);
+                body.linearVelocity = newDir * speed + vertical;
+                // agarre lateral residual minimo, solo para que el derrape no
+                // quede flotando sin apoyo
+                body.AddForce(-right * lateralSpeed * (lateralGrip * 0.05f), ForceMode.Acceleration);
+            }
+            else
+            {
+                body.AddForce(-right * lateralSpeed * lateralGrip, ForceMode.Acceleration);
+            }
         }
 
         if (planarVelocity.sqrMagnitude > 0.001f)
