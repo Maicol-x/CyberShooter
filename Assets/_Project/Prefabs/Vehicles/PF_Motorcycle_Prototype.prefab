@@ -524,7 +524,6 @@ MonoBehaviour:
   fallenRollAngle: 55
   fallenAuthorityMultiplier: 2.2
   lateralGrip: 6
-  driftLateralGrip: 1.4
   autoWheelieThrottle: 0.55
   autoWheelieAngle: 14
   autoWheelieEndSpeed: 10
@@ -534,8 +533,18 @@ MonoBehaviour:
   wheelieIntegralGain: 1.5
   maximumWheelieRate: 3.2
   maximumWheelieAcceleration: 65
-  handbrakeDeceleration: 3.5
-  driftYawBoost: 2.8
+  handbrakeDeceleration: 2.5
+  driftYawBoost: 2.6
+  driftLateralGrip: 0.7
+  driftMaxSlip: 48
+  handbrakeAttack: 12
+  driftLeanScale: 0.85
+  smokeEnabled: 1
+  driftSmoke: {fileID: 0}
+  smokeRate: 45
+  smokeLifetime: 0.9
+  smokeSize: 0.5
+  smokeColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.35}
   maximumSpeed: 22
   reverseSpeed: 3
   acceleration: 7

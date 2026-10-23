@@ -33,7 +33,6 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(1f)] private float fallenRollAngle = 55f;
     [SerializeField, Min(1f)] private float fallenAuthorityMultiplier = 2.2f;
     [SerializeField, Min(0f)] private float lateralGrip = 6f;
-    [SerializeField, Min(0f)] private float driftLateralGrip = 1.4f;
 
     [Header("Wheelie / derrape")]
     [SerializeField, Min(0f)] private float autoWheelieThrottle = 0.55f;
@@ -45,8 +44,22 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float wheelieIntegralGain = 1.5f;
     [SerializeField, Min(0f)] private float maximumWheelieRate = 3.2f;
     [SerializeField, Min(0f)] private float maximumWheelieAcceleration = 65f;
-    [SerializeField, Min(0f)] private float handbrakeDeceleration = 3.5f;
-    [SerializeField, Min(0f)] private float driftYawBoost = 2.8f;
+    [SerializeField, Min(0f)] private float handbrakeDeceleration = 2.5f;
+    [SerializeField, Min(0f)] private float driftYawBoost = 2.2f;
+    [SerializeField, Min(0f)] private float driftLateralGrip = 0.7f;
+    [SerializeField, Min(1f)] private float driftMaxSlip = 48f;
+    // el freno trasero entra progresivamente (no es un interruptor): asi el
+    // derrape se siente suelto y no rigido como un cambio de carril
+    [SerializeField, Min(0.1f)] private float handbrakeAttack = 10f;
+    [SerializeField, Range(0f, 1f)] private float driftLeanScale = 0.85f;
+
+    [Header("Humo de derrape")]
+    [SerializeField] private bool smokeEnabled = true;
+    [SerializeField] private ParticleSystem driftSmoke;
+    [SerializeField, Min(0f)] private float smokeRate = 45f;
+    [SerializeField, Min(0.1f)] private float smokeLifetime = 0.9f;
+    [SerializeField, Min(0.01f)] private float smokeSize = 0.5f;
+    [SerializeField] private Color smokeColor = new Color(0.78f, 0.78f, 0.78f, 0.35f);
 
     [Header("Driving")]
     [SerializeField, Min(1f)] private float maximumSpeed = 22f;
@@ -129,7 +142,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     private float _throttleInput;
     private float _brakeInput;
     private float _handbrakeInput;
+    private float _handbrakeTarget;
     private float _wheelieInput;
+    private float _wheelieTarget;
+    private float _smokeAccumulator;
     private float _leanAngle;
     private float _rollIntegral;
     private float _pitchIntegral;
@@ -147,6 +163,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     public float SpeedMetersPerSecond { get { return body != null ? body.linearVelocity.magnitude : 0f; } }
     public float SpeedKilometersPerHour { get { return SpeedMetersPerSecond * 3.6f; } }
     public bool IsGrounded { get { return _frontGrounded || _rearGrounded; } }
+    public bool IsDrifting { get; private set; }
     public float InteractionRange { get { return interactionRange; } }
 
     // distancia del origen del conductor bajo el ancla del asiento, en metros reales
@@ -172,8 +189,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = Mathf.Clamp(throttle, -1f, 1f);
         _brakeInput = Mathf.Clamp01(brake);
         _steerInput = Mathf.Clamp(steer, -1f, 1f);
-        _handbrakeInput = Mathf.Clamp01(handbrake);
-        _wheelieInput = Mathf.Clamp01(wheelie);
+        _handbrakeTarget = Mathf.Clamp01(handbrake);
+        _wheelieTarget = Mathf.Clamp01(wheelie);
         return true;
     }
 
@@ -183,8 +200,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _throttleInput = 0f;
         _brakeInput = 0f;
         _steerInput = 0f;
-        _handbrakeInput = 0f;
-        _wheelieInput = 0f;
+        _handbrakeTarget = 0f;
+        _wheelieTarget = 0f;
     }
 
     private void Reset()
@@ -210,6 +227,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         // anterior (0.08) dejaba la moto pegada al suelo como un juguete.
         body.centerOfMass = new Vector3(0f, 0.32f, -0.05f);
         if (visualRoot != null) _visualBaseRotation = visualRoot.localRotation;
+        EnsureDriftSmoke();
         _initialized = true;
         body.WakeUp(); // garantizar arranque de fisica al montar por primera vez
     }
@@ -232,7 +250,9 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _brakeInput = 0f;
             _steerInput = 0f;
             _handbrakeInput = 0f;
+            _handbrakeTarget = 0f;
             _wheelieInput = 0f;
+            _wheelieTarget = 0f;
             _hasExternalControlOverride = false;
             return;
         }
@@ -291,6 +311,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     {
         if (!_initialized || body == null) return;
 
+        // el freno trasero y el caballito entran/salen progresivamente
+        float inputStep = handbrakeAttack * Time.fixedDeltaTime;
+        _handbrakeInput = Mathf.MoveTowards(_handbrakeInput, _handbrakeTarget, inputStep);
+        _wheelieInput = Mathf.MoveTowards(_wheelieInput, _wheelieTarget, inputStep);
+
         Vector3 averageGroundNormal = Vector3.zero;
         _frontGrounded = ApplySuspension(frontSuspensionPoint, frontWheelPivot, out Vector3 frontNormal);
         _rearGrounded = ApplySuspension(rearSuspensionPoint, rearWheelPivot, out Vector3 rearNormal);
@@ -320,6 +345,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         ApplyPitchControl(forward, right, averageGroundNormal, groundedWheels);
         ApplySteering(averageGroundNormal, groundedWheels);
         ApplyDriveForce(forward, right, averageGroundNormal, groundedWheels);
+        UpdateDriftSmoke(forward, right, averageGroundNormal);
         UpdateWheelVisuals();
         UpdateVisualLean();
     }
@@ -382,8 +408,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         float leanBlend = Mathf.InverseLerp(leanStartSpeed,
             Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed), speed);
 
-        // inclinacion pedida: el piloto tumba la moto hacia la curva
-        float targetRoll = -_steerInput * maximumLeanAngle * leanBlend;
+        // inclinacion pedida: el piloto tumba la moto hacia la curva. Al
+        // derrapar se endereza un poco (la moto desliza, no "carvea")
+        float leanScale = Mathf.Lerp(1f, driftLeanScale, _handbrakeInput);
+        float targetRoll = -_steerInput * maximumLeanAngle * leanBlend * leanScale;
 
         // angulo de balanceo medido con el eje derecho del cuerpo: es inmune al
         // cabeceo (caballito), a diferencia de SignedAngle sobre "up", que
@@ -519,9 +547,16 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         if (groundedWheels > 0)
         {
-            // el freno trasero suelta agarre lateral: ahi nace el derrape
+            // el freno trasero suelta agarre lateral: ahi nace el derrape. Si el
+            // deslizamiento crece demasiado el agarre vuelve solo, asi el derrape
+            // se puede sostener sin trompear (antes era un interruptor seco).
             float lateralSpeed = Vector3.Dot(planarVelocity, right);
-            float grip = Mathf.Lerp(lateralGrip, driftLateralGrip, _handbrakeInput);
+            float slipDeg = planarVelocity.sqrMagnitude > 0.25f
+                ? Mathf.Abs(Vector3.SignedAngle(forward, planarVelocity.normalized, groundNormal))
+                : 0f;
+            float recovery = Mathf.InverseLerp(driftMaxSlip * 0.7f, driftMaxSlip * 1.4f, slipDeg);
+            float driftGrip = Mathf.Lerp(driftLateralGrip, lateralGrip, recovery);
+            float grip = Mathf.Lerp(lateralGrip, driftGrip, _handbrakeInput);
             body.AddForce(-right * lateralSpeed * grip, ForceMode.Acceleration);
         }
 
@@ -540,12 +575,175 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         }
     }
 
+    private void UpdateDriftSmoke(Vector3 forward, Vector3 right, Vector3 groundNormal)
+    {
+        Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
+        float speed = planarVelocity.magnitude;
+        float slipDeg = speed > 1f
+            ? Mathf.Abs(Vector3.SignedAngle(forward, planarVelocity / speed, groundNormal))
+            : 0f;
+        float speedFactor = Mathf.InverseLerp(2f, 9f, speed);
+        float slide = Mathf.InverseLerp(8f, 26f, slipDeg);
+        float intensity = Mathf.Max(_handbrakeInput * speedFactor, slide * speedFactor * 0.85f);
+        if (_brakeInput > 0.85f && speed > 6f) intensity = Mathf.Max(intensity, 0.3f);
+        IsDrifting = intensity > 0.15f;
+
+        if (!smokeEnabled || driftSmoke == null || !_rearGrounded || intensity < 0.03f)
+            return;
+
+        Vector3 contact = rearWheelPivot != null
+            ? rearWheelPivot.position - Vector3.up * wheelRadius
+            : body.position;
+        _smokeAccumulator += intensity * smokeRate * Time.fixedDeltaTime;
+        int count = Mathf.Clamp(Mathf.FloorToInt(_smokeAccumulator), 0, 6);
+        if (count <= 0) return;
+        _smokeAccumulator -= count;
+
+        for (int i = 0; i < count; i++)
+        {
+            ParticleSystem.EmitParams emit = new ParticleSystem.EmitParams();
+            emit.position = contact
+                + right * UnityEngine.Random.Range(-0.12f, 0.12f)
+                + forward * UnityEngine.Random.Range(-0.25f, 0.12f)
+                + Vector3.up * 0.06f;
+            emit.velocity = planarVelocity * 0.12f
+                + right * UnityEngine.Random.Range(-0.5f, 0.5f)
+                + forward * UnityEngine.Random.Range(-0.4f, 0.4f)
+                + Vector3.up * UnityEngine.Random.Range(0.15f, 0.45f);
+            emit.startLifetime = smokeLifetime * UnityEngine.Random.Range(0.7f, 1.2f);
+            emit.startSize = smokeSize * UnityEngine.Random.Range(0.7f, 1.3f);
+            Color color = smokeColor;
+            color.a *= Mathf.Lerp(0.55f, 1f, intensity);
+            emit.startColor = color;
+            emit.rotation = UnityEngine.Random.Range(0f, 360f);
+            driftSmoke.Emit(emit, 1);
+        }
+    }
+
+    private void EnsureDriftSmoke()
+    {
+        if (!smokeEnabled || driftSmoke != null) return;
+
+        GameObject smokeObject = new GameObject("DriftSmoke");
+        smokeObject.transform.SetParent(transform, false);
+        if (rearWheelPivot != null)
+            smokeObject.transform.position = rearWheelPivot.position;
+
+        driftSmoke = smokeObject.AddComponent<ParticleSystem>();
+        ParticleSystem.MainModule main = driftSmoke.main;
+        main.loop = true;
+        main.playOnAwake = false;
+        main.duration = 1f;
+        main.startLifetime = new ParticleSystem.MinMaxCurve(smokeLifetime * 0.7f, smokeLifetime * 1.2f);
+        main.startSpeed = 0f;
+        main.startSize = new ParticleSystem.MinMaxCurve(smokeSize * 0.6f, smokeSize * 1.3f);
+        main.startColor = new ParticleSystem.MinMaxGradient(smokeColor);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.maxParticles = 400;
+        main.gravityModifier = -0.02f;
+
+        // la emision es manual (Emit) para que solo salga humo cuando derrapa
+        ParticleSystem.EmissionModule emission = driftSmoke.emission;
+        emission.enabled = false;
+        ParticleSystem.ShapeModule shape = driftSmoke.shape;
+        shape.enabled = false;
+
+        ParticleSystem.ColorOverLifetimeModule fade = driftSmoke.colorOverLifetime;
+        fade.enabled = true;
+        Gradient gradient = new Gradient();
+        gradient.SetKeys(
+            new GradientColorKey[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+            new GradientAlphaKey[]
+            {
+                new GradientAlphaKey(1f, 0f),
+                new GradientAlphaKey(0.55f, 0.35f),
+                new GradientAlphaKey(0f, 1f)
+            });
+        fade.color = new ParticleSystem.MinMaxGradient(gradient);
+
+        ParticleSystem.SizeOverLifetimeModule grow = driftSmoke.sizeOverLifetime;
+        grow.enabled = true;
+        grow.size = new ParticleSystem.MinMaxCurve(1f,
+            new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(1f, 1.6f)));
+
+        ParticleSystemRenderer smokeRenderer = driftSmoke.GetComponent<ParticleSystemRenderer>();
+        smokeRenderer.renderMode = ParticleSystemRenderMode.Billboard;
+        smokeRenderer.sharedMaterial = CreateSmokeMaterial();
+        smokeRenderer.sortMode = ParticleSystemSortMode.Distance;
+        smokeRenderer.minParticleSize = 0.02f;
+        smokeRenderer.maxParticleSize = 2f;
+
+        driftSmoke.Play();
+    }
+
+    private static Material CreateSmokeMaterial()
+    {
+        Shader shader = Shader.Find("Universal Render Pipeline/Particles/Unlit");
+        if (shader == null) shader = Shader.Find("Particles/Standard Unlit");
+        if (shader == null) shader = Shader.Find("Legacy Shaders/Particles/Alpha Blended");
+        if (shader == null) shader = Shader.Find("Sprites/Default");
+
+        Material material = new Material(shader);
+        material.name = "MotoDriftSmoke (Runtime)";
+        Texture2D texture = CreateSmokeTexture();
+        if (material.HasProperty("_BaseMap")) material.SetTexture("_BaseMap", texture);
+        if (material.HasProperty("_BaseColor")) material.SetColor("_BaseColor", Color.white);
+        if (material.HasProperty("_MainTex")) material.SetTexture("_MainTex", texture);
+        if (material.HasProperty("_Color")) material.SetColor("_Color", Color.white);
+        material.SetOverrideTag("RenderType", "Transparent");
+        if (material.HasProperty("_Surface")) material.SetFloat("_Surface", 1f);
+        if (material.HasProperty("_Blend")) material.SetFloat("_Blend", 0f);
+        if (material.HasProperty("_SrcBlend")) material.SetFloat("_SrcBlend", (float)UnityEngine.Rendering.BlendMode.SrcAlpha);
+        if (material.HasProperty("_DstBlend")) material.SetFloat("_DstBlend", (float)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+        if (material.HasProperty("_ZWrite")) material.SetFloat("_ZWrite", 0f);
+        if (material.HasProperty("_AlphaClip")) material.SetFloat("_AlphaClip", 0f);
+        material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+        material.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+        return material;
+    }
+
+    private static Texture2D CreateSmokeTexture()
+    {
+        const int size = 64;
+        Texture2D texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+        texture.name = "MotoSmokeSoftCircle";
+        texture.wrapMode = TextureWrapMode.Clamp;
+        texture.filterMode = FilterMode.Bilinear;
+        Color[] pixels = new Color[size * size];
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                float dx = (x + 0.5f) / size * 2f - 1f;
+                float dy = (y + 0.5f) / size * 2f - 1f;
+                float radius = Mathf.Sqrt(dx * dx + dy * dy);
+                float alpha = Mathf.Pow(Mathf.Clamp01(1f - radius), 2.2f);
+                pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+            }
+        }
+
+        texture.SetPixels(pixels);
+        texture.Apply();
+        return texture;
+    }
+
     private void UpdateWheelVisuals()
     {
         float forwardSpeed = Vector3.Dot(body.linearVelocity, body.rotation * Vector3.forward);
         _wheelRotation = Mathf.Repeat(_wheelRotation + forwardSpeed / Mathf.Max(0.05f, wheelRadius) * Mathf.Rad2Deg * Time.fixedDeltaTime, 360f);
         float speedRatio = Mathf.Clamp01(Mathf.Abs(forwardSpeed) / maximumSpeed);
         float steeringAngle = _steerInput * maximumVisualSteerAngle * Mathf.Lerp(1f, 0.45f, speedRatio);
+        // al derrapar el manillar contravolantea (apunta hacia donde se desliza):
+        // el deslizamiento con signo da el angulo y se mezcla con el del freno
+        Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, Vector3.up);
+        if (planarVelocity.sqrMagnitude > 1f && _handbrakeInput > 0.01f)
+        {
+            Vector3 flatForward = Vector3.ProjectOnPlane(body.rotation * Vector3.forward, Vector3.up).normalized;
+            float slipSigned = Vector3.SignedAngle(flatForward, planarVelocity.normalized, Vector3.up);
+            float counterSteer = Mathf.Clamp(slipSigned * 1.1f, -maximumVisualSteerAngle, maximumVisualSteerAngle);
+            steeringAngle = Mathf.Lerp(steeringAngle, counterSteer, _handbrakeInput);
+        }
         if (frontWheelPivot != null)
             frontWheelPivot.localRotation = Quaternion.Euler(0f, steeringAngle, 0f);
         SetWheelSpin(frontWheelVisual);
@@ -620,7 +818,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _brakeInput = 0f;
         }
 
-        // Espacio / LT: freno trasero a fondo -> derrape.
+        // Espacio / LT: freno trasero a fondo -> derrape. Entra progresivamente
+        // en FixedUpdate (handbrakeAttack), no de golpe.
         bool handbrake = keyboard != null && keyboard.spaceKey.isPressed;
         // Shift / RB: caballito manual.
         bool wheelie = keyboard != null && (keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed);
@@ -629,8 +828,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             handbrake = handbrake || gamepad.leftTrigger.ReadValue() > 0.15f;
             wheelie = wheelie || gamepad.rightShoulder.isPressed;
         }
-        _handbrakeInput = handbrake ? 1f : 0f;
-        _wheelieInput = wheelie ? 1f : 0f;
+        _handbrakeTarget = handbrake ? 1f : 0f;
+        _wheelieTarget = wheelie ? 1f : 0f;
 
         interactPressed = _interactAction != null && _interactAction.WasPressedThisFrame();
         if (!interactPressed) interactPressed = keyboard != null && keyboard.eKey.wasPressedThisFrame;
@@ -806,7 +1005,9 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _brakeInput = 0f;
         _steerInput = 0f;
         _handbrakeInput = 0f;
+        _handbrakeTarget = 0f;
         _wheelieInput = 0f;
+        _wheelieTarget = 0f;
         _statusMessage = "Has bajado de la motocicleta.";
         _messageUntil = Time.time + 3f;
         DriverExited?.Invoke(this, oldDriver);
@@ -852,7 +1053,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         _brakeInput = 0f;
         _steerInput = 0f;
         _handbrakeInput = 0f;
+        _handbrakeTarget = 0f;
         _wheelieInput = 0f;
+        _wheelieTarget = 0f;
+        IsDrifting = false;
     }
 
     private void OnDisable()
@@ -937,5 +1141,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         leanFullSpeed = Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed);
         leanResponse = Mathf.Max(0.1f, leanResponse);
         autoWheelieEndSpeed = Mathf.Max(0.1f, autoWheelieEndSpeed);
+        driftMaxSlip = Mathf.Max(1f, driftMaxSlip);
+        handbrakeAttack = Mathf.Max(0.1f, handbrakeAttack);
+        smokeRate = Mathf.Max(0f, smokeRate);
+        smokeLifetime = Mathf.Max(0.1f, smokeLifetime);
+        smokeSize = Mathf.Max(0.01f, smokeSize);
     }
 }
