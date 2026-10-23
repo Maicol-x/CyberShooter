@@ -44,6 +44,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float wheelieSafeTime = 0.9f;
     [SerializeField, Min(0f)] private float wheelieOverRotateRate = 26f;
     [SerializeField, Min(1f)] private float wheelieFallAngle = 62f;
+    // tras salir despedido la moto no puede seguir sola como un misil: se
+    // clava unos instantes para que quede cerca y se pueda recuperar
+    [SerializeField, Min(0f)] private float crashBrakeDuration = 2.5f;
+    [SerializeField, Min(0f)] private float crashBrakeDeceleration = 14f;
     [SerializeField, Min(0f)] private float wheelieStiffness = 18f;
     [SerializeField, Min(0f)] private float wheelieResponse = 20f;
     [SerializeField, Min(0f)] private float wheelieIntegralGain = 1.5f;
@@ -92,6 +96,10 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     [SerializeField, Min(0f)] private float highSpeedYawRate = 0.48f;
     [SerializeField, Range(0f, 45f)] private float maximumVisualSteerAngle = 24f;
     [SerializeField, Range(0f, 45f)] private float maximumLeanAngle = 26f;
+    // inclinacion maxima en una curva normal. El derrape conserva la suya
+    // (maximumLeanAngle/driftMaximumLean): mas tumba normal = la moto dobla
+    // de verdad en vez de sentirse como un camion de una tonelada.
+    [SerializeField, Range(0f, 45f)] private float normalLeanAngle = 40f;
     [SerializeField, Min(0f)] private float leanStartSpeed = 3f;
     [SerializeField, Min(0.1f)] private float leanFullSpeed = 14f;
     [SerializeField, Min(0.1f)] private float leanResponse = 9f;
@@ -169,6 +177,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     private float _pitchIntegral;
     private float _wheelieHoldTime;
     private bool _wheelieCrashed;
+    private float _crashBrakeTime;
     private float _baseLinearDamping;
     private GUIStyle _speedNumberStyle;
     private GUIStyle _speedUnitStyle;
@@ -437,13 +446,19 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         Vector3 planarVelocity = Vector3.ProjectOnPlane(body.linearVelocity, groundNormal);
         float speed = Mathf.Abs(Vector3.Dot(planarVelocity, forward));
-        float leanBlend = Mathf.InverseLerp(leanStartSpeed,
-            Mathf.Max(leanStartSpeed + 0.1f, leanFullSpeed), speed);
 
         // inclinacion pedida: el piloto tumba la moto hacia la curva. Al
         // derrapar la moto se tumba MAS, y cuanto mayor es la velocidad y la
         // fuerza del derrape mas se inclina (no basta con apretar espacio).
-        float normalLean = _steerInput * maximumLeanAngle * leanBlend;
+        // En curva normal la tumba sale del giro que se esta pidiendo
+        // (tan(lean) = v * omega / g): asi a baja velocidad la moto tambien se
+        // tumba y dobla, en vez de girar vertical como un camion. Parada no se
+        // tumba, para que no se caiga al girar el manillar quieta.
+        float requestedYaw = NominalYawRate(speed) * Mathf.Abs(_steerInput);
+        float cornerLean = Mathf.Atan2(speed * requestedYaw, 9.81f) * Mathf.Rad2Deg;
+        float normalLean = Mathf.Sign(_steerInput) *
+            Mathf.Min(normalLeanAngle, cornerLean) *
+            Mathf.InverseLerp(0.4f, 1.6f, speed);
         float targetRoll = -normalLean;
         if (_handbrakeInput > 0.01f && speed > 3f)
         {
@@ -536,6 +551,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         {
             _wheelieCrashed = true;
             _wheelieHoldTime = 0f;
+            _crashBrakeTime = crashBrakeDuration;
             if (_driver != null)
             {
                 ForceReleaseDriver("Caballito pasado del punto de equilibrio");
@@ -573,11 +589,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     // velocidad y con gas (asi el derrape no es solo "apretar espacio").
     private float DesiredYawRate(float speed)
     {
-        float normalizedSpeed = Mathf.Clamp01(speed / maximumSpeed);
-        float rate = Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed);
-        float leanLimit = maximumLeanAngle * 0.9f * Mathf.Deg2Rad;
-        float maxYawForLean = 9.81f * Mathf.Tan(leanLimit) / Mathf.Max(2f, speed);
-        rate = Mathf.Min(rate, maxYawForLean);
+        float rate = NominalYawRate(speed);
 
         if (_handbrakeInput > 0.01f && speed > 3f)
         {
@@ -587,6 +599,18 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             rate = Mathf.Max(rate, driftRate * throttleBlend * _handbrakeInput);
         }
         return rate;
+    }
+
+    // Giro normal (sin freno trasero). Respeta el tope fisico de la
+    // inclinacion de curva: pedir mas giro del que sostiene la tumba vuelca la
+    // moto. Se usa tambien para calcular la inclinacion (van de la mano).
+    private float NominalYawRate(float speed)
+    {
+        float normalizedSpeed = Mathf.Clamp01(speed / maximumSpeed);
+        float rate = Mathf.Lerp(lowSpeedYawRate, highSpeedYawRate, normalizedSpeed);
+        float leanLimit = normalLeanAngle * 0.95f * Mathf.Deg2Rad;
+        float maxYawForLean = 9.81f * Mathf.Tan(leanLimit) / Mathf.Max(2f, speed);
+        return Mathf.Min(rate, maxYawForLean);
     }
 
     private void ApplySteering(Vector3 groundNormal, int groundedWheels)
@@ -604,10 +628,24 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         // en caballito la rueda delantera no esta apoyada: casi no direcciona
         if (!_frontGrounded) yawAuthority *= 0.35f;
         float currentYawRate = Vector3.Dot(body.angularVelocity, groundNormal);
-        float yawAcceleration = Mathf.Clamp((targetYawRate - currentYawRate) * steeringResponse * yawAuthority, -8f, 8f);
-        // con el freno trasero apretado la cola se abre y la moto derrapa
-        yawAcceleration += _handbrakeInput * _steerInput * driftYawBoost;
-        body.AddTorque(groundNormal * yawAcceleration, ForceMode.Acceleration);
+        if (_handbrakeInput > 0.01f)
+        {
+            float yawAcceleration = Mathf.Clamp((targetYawRate - currentYawRate) * steeringResponse * yawAuthority, -8f, 8f);
+            // con el freno trasero apretado la cola se abre y la moto derrapa
+            yawAcceleration += _handbrakeInput * _steerInput * driftYawBoost;
+            body.AddTorque(groundNormal * yawAcceleration, ForceMode.Acceleration);
+        }
+        else
+        {
+            // Giro normal: servo directo sobre la velocidad de giro. El par solo
+            // se quedaba corto (sobre todo con la moto tumbada a alta velocidad:
+            // la inercia y el control de balanceo se comian el giro y la moto
+            // seguia casi recta). Asi el giro pedido se cumple siempre, suave.
+            float lowSpeed = Mathf.InverseLerp(0.3f, 1.5f, Mathf.Abs(forwardSpeed));
+            float maxDelta = 12f * Time.fixedDeltaTime * yawAuthority;
+            float newYawRate = Mathf.MoveTowards(currentYawRate, targetYawRate * lowSpeed, maxDelta);
+            body.angularVelocity += groundNormal * (newYawRate - currentYawRate);
+        }
     }
 
     private void ApplyDriveForce(Vector3 forward, Vector3 right, Vector3 groundNormal, int groundedWheels)
@@ -616,13 +654,22 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
         float forwardSpeed = Vector3.Dot(planarVelocity, forward);
         float driveLimit = _throttleInput < 0f ? reverseSpeed : maximumSpeed;
 
+        // si el piloto salio despedido la moto no puede seguir sola como un
+        // misil: se clava unos segundos y queda cerca para poder recuperarla
+        if (_crashBrakeTime > 0f)
+        {
+            _crashBrakeTime = Mathf.Max(0f, _crashBrakeTime - Time.fixedDeltaTime);
+            if (groundedWheels > 0 && planarVelocity.sqrMagnitude > 0.04f)
+                body.AddForce(-planarVelocity.normalized * crashBrakeDeceleration, ForceMode.Acceleration);
+        }
+
         Vector3 rearContact = rearWheelPivot != null
             ? rearWheelPivot.position - body.rotation * Vector3.up * wheelRadius
             : body.worldCenterOfMass;
 
         // el empuje va en el punto de contacto trasero, no en el centro de masa:
         // asi la moto levanta el morro sola al acelerar (transferencia de peso real)
-        if (Mathf.Abs(_throttleInput) > 0.001f && Mathf.Abs(forwardSpeed) < driveLimit)
+        if (_crashBrakeTime <= 0f && Mathf.Abs(_throttleInput) > 0.001f && Mathf.Abs(forwardSpeed) < driveLimit)
         {
             float availableGrip = groundedWheels > 0 ? 1f : 0.2f;
             float driftDrive = Mathf.Lerp(1f, driftThrottleShare, _handbrakeInput);
@@ -637,7 +684,8 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             else body.AddForce(drive, ForceMode.Acceleration);
         }
 
-        if (_brakeInput > 0f && planarVelocity.sqrMagnitude > 0.01f)
+        // en el aire no hay rueda que frene: apretar S solo frena en contacto
+        if (groundedWheels > 0 && _brakeInput > 0f && planarVelocity.sqrMagnitude > 0.01f)
         {
             float deceleration = Mathf.Lerp(brakeDeceleration, hardBrakeDeceleration, _brakeInput);
             body.AddForce(-planarVelocity.normalized * deceleration, ForceMode.Acceleration);
@@ -1038,6 +1086,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
 
         _wheelieCrashed = false;
         _wheelieHoldTime = 0f;
+        _crashBrakeTime = 0f;
         _statusMessage = "Conducción: WASD/flechas, Shift caballito, Espacio derrape, E bajar (detenida).";
         _messageUntil = Time.time + 4f;
         DriverEntered?.Invoke(this, driver);
