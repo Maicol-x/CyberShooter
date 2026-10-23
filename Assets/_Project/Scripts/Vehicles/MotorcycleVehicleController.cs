@@ -121,7 +121,7 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
     public float InteractionRange { get { return interactionRange; } }
 
     // distancia del origen del conductor bajo el ancla del asiento, en metros reales
-    [SerializeField] private float seatDropWorld = 0.15f;
+    [SerializeField] private float seatDropWorld = 0.9f;
     public event Action<MotorcycleVehicleController, GameObject> DriverEntered;
     public event Action<MotorcycleVehicleController, GameObject> DriverExited;
 
@@ -553,10 +553,11 @@ public class MotorcycleVehicleController : MonoBehaviour, IControllableVehicle
             _previousLocalScale.x / seatScale.x,
             _previousLocalScale.y / seatScale.y,
             _previousLocalScale.z / seatScale.z);
-        // anclaje del asiento en terminos de mundo (evita el escalado del prefab:
-        // con parentscale 2.013 un offset local de -0.9 baja 1.8 m de verdad)
-        driver.transform.localPosition = seatAnchor.InverseTransformPoint(
-            seatAnchor.position + Vector3.up * seatDropWorld);
+        // anclaje del asiento en terminos de mundo (independiente de la escala
+        // del prefab: evita que un parentscale >1 hunda al conductor bajo el piso)
+        Vector3 seatWorld = seatAnchor.position +
+                            seatAnchor.rotation * new Vector3(0f, -seatDropWorld, -0.08f);
+        driver.transform.localPosition = seatAnchor.InverseTransformPoint(seatWorld);
         driver.transform.localRotation = Quaternion.identity;
 
         Camera camera = Camera.main;

@@ -39,7 +39,7 @@ public static class MotoDucatiInstaller
     static readonly string[] RearNames =
     {
         "CAUCHO DE ATRAS .001", "CAUCHO DE ATRAS .008", "CAUCHO DE ATRAS .009",
-        "CAUCHO DE ATRAS .010", "CAUCHO DE ATRAS .011", "CAUCHO DE ATRAS .012",
+        "CAUCHO DE ATRAS .010", "CAUCHO DE ATRAS .011",
     };
     static readonly string[] JunkNames =
     {
@@ -85,8 +85,11 @@ public static class MotoDucatiInstaller
         try
         {
             // ---------- clasificar piezas por nombre ----------
-            List<Transform> frontLeaves = new List<Transform>();
-            List<Transform> rearLeaves = new List<Transform>();
+            // Las piezas de hule (llantas) se detectan por nombre y luego se
+            // reparten por GEOMETRIA: los nombres del FBX traen piezas cruzadas
+            // (hay "CAUCHO DE ATRAS" junto al eje delantero), asi que el reparto
+            // por nombre juntaba las dos ruedas en un cluster fallando todo.
+            List<Transform> rubberLeaves = new List<Transform>();
             List<Transform> bodyLeaves = new List<Transform>();
             List<Transform> junk = new List<Transform>();
             foreach (Transform t in build.GetComponentsInChildren<Transform>(true))
@@ -94,27 +97,50 @@ public static class MotoDucatiInstaller
                 MeshFilter mf = t.GetComponent<MeshFilter>();
                 if (mf == null || mf.sharedMesh == null) continue;
                 string n = Norm(t.name);
-                if (s_front.Contains(n)) frontLeaves.Add(t);
-                else if (s_rear.Contains(n)) rearLeaves.Add(t);
-                else if (s_junk.Contains(n)) junk.Add(t);
+                if (s_junk.Contains(n)) junk.Add(t);
+                else if (n.Contains("CAUCHO")) rubberLeaves.Add(t);
                 else bodyLeaves.Add(t);
             }
             foreach (Transform t in junk) UnityEngine.Object.DestroyImmediate(t.gameObject);
-            if (frontLeaves.Count == 0 || rearLeaves.Count == 0)
+            if (rubberLeaves.Count < 2)
             {
-                System.Text.StringBuilder dump = new System.Text.StringBuilder("[Moto] Piezas encontradas: cuerpo=" +
-                    bodyLeaves.Count + ", delanteras=" + frontLeaves.Count + ", traseras=" + rearLeaves.Count + "\n");
-                foreach (MeshFilter mf in build.GetComponentsInChildren<MeshFilter>(true))
-                    dump.AppendLine(Norm(mf.name));
-                Debug.LogError(dump.ToString());
-                throw new Exception("No encontre las piezas de rueda por nombre; mira el listado en consola.");
+                Debug.LogError("[Moto] Piezas de hule insuficientes: " + rubberLeaves.Count);
+                throw new Exception("No encontre piezas de llanta (CAUCHO) en el FBX.");
             }
+
+            // reparto por eje longitudinal del modelo
+            Bounds modelB = BoundsOf(new List<Transform> { build.transform });
+            int longAxis = modelB.size.x > modelB.size.z ? 0 : 2;
+            List<float> projections = new List<float>();
+            foreach (Transform t in rubberLeaves)
+            {
+                Vector3 c = BoundsOf(new List<Transform> { t }).center;
+                projections.Add(longAxis == 0 ? c.x - modelB.center.x : c.z - modelB.center.z);
+            }
+            projections.Sort();
+            float medianProj = projections[projections.Count / 2];
+            List<Transform> groupLow = new List<Transform>();
+            List<Transform> groupHigh = new List<Transform>();
+            int adelHigh = 0, adelLow = 0;
+            foreach (Transform t in rubberLeaves)
+            {
+                Vector3 c = BoundsOf(new List<Transform> { t }).center;
+                float p = longAxis == 0 ? c.x - modelB.center.x : c.z - modelB.center.z;
+                if (p >= medianProj) { groupHigh.Add(t); if (Norm(t.name).Contains("ADELANTE")) adelHigh++; }
+                else { groupLow.Add(t); if (Norm(t.name).Contains("ADELANTE")) adelLow++; }
+            }
+            List<Transform> frontLeaves = adelHigh >= adelLow ? groupHigh : groupLow;
+            List<Transform> rearLeaves = frontLeaves == groupHigh ? groupLow : groupHigh;
+            Debug.Log("[Moto] Hule por geometria: delanteras=" + frontLeaves.Count +
+                      " traseras=" + rearLeaves.Count + "(ADELANTE alto=" + adelHigh + ", bajo=" + adelLow + ")");
             Debug.Log("[Moto] Piezas: cuerpo=" + bodyLeaves.Count + " delanteras=" + frontLeaves.Count +
                       " traseras=" + rearLeaves.Count + " descartadas=" + junk.Count);
 
             // ---------- medidas (en unidades crudas del FBX) ----------
-            Bounds fB = BoundsOf(frontLeaves);
-            Bounds rB = BoundsOf(rearLeaves);
+            // clusters robustos: descarta piezas lejanas al grupo (detalles de
+            // goma pegados a la carroceria lejana) antes de medir eje/radio.
+            Bounds fB = RobustClusterBounds(frontLeaves);
+            Bounds rB = RobustClusterBounds(rearLeaves);
             Vector3 frontAxle = fB.center;
             Vector3 rearAxle = rB.center;
             Vector3 forward = frontAxle - rearAxle;
@@ -187,15 +213,20 @@ public static class MotoDucatiInstaller
             box.size = size;
 
             // ---------- cuerpo fisico (valores del prototipo) ----------
+            // si el prefab prototipo ya no existe se conservan los mismos valores
+            // desde la version previa de la propia Ducati (no reiniciar tuning).
+            GameObject tuningSource = oldPrefab != null
+                ? oldPrefab
+                : AssetDatabase.LoadAssetAtPath<GameObject>(NewPrefabPath);
             Rigidbody rb = rootGo.AddComponent<Rigidbody>();
             rb.mass = 220f;
             rb.linearDamping = 0.12f;
             rb.angularDamping = 2.4f;
-            CopyRigidBodyValues(oldPrefab, rb);
+            CopyRigidBodyValues(tuningSource, rb);
 
             // ---------- controlador (parametros copiados del prototipo) ----------
             MotorcycleVehicleController controller = rootGo.AddComponent<MotorcycleVehicleController>();
-            CopyScalarValues(oldPrefab, controller);
+            CopyScalarValues(tuningSource, controller);
             SerializedObject so = new SerializedObject(controller);
             Ref(so, "visualRoot", visualRoot);
             Ref(so, "frontSuspensionPoint", frontSusp);
@@ -280,6 +311,9 @@ public static class MotoDucatiInstaller
             string n = Norm(p.name);
             if (n.Contains("TUBERIA") || n.Contains("CHASI")) continue; // bastidor/horquilla
             Bounds b = BoundsOf(new List<Transform> { p });
+            float maxSize = Mathf.Max(b.size.x, Mathf.Max(b.size.y, b.size.z));
+            bool rimLike = maxSize <= 0.78f && (!n.Contains("CILINDRO") || maxSize <= 0.12f);
+            if (!rimLike) continue; // aros y discos son piezas planas pequenas; motor/bastidor no
             Vector3 rel = b.center - axle;
             float axial = Vector3.Dot(rel, axleAxis);
             float radial = (rel - axleAxis * axial).magnitude;
@@ -323,6 +357,43 @@ public static class MotoDucatiInstaller
                 else b.Encapsulate(r.bounds);
             }
         if (!any) b = new Bounds(Vector3.zero, Vector3.one * 0.1f);
+        return b;
+    }
+
+    // mide el cluster de la rueda descartando piezas atipicas (quedan a >2x la
+    // distancia mediana del grupo): evita que un guardabarros remoto infle el
+    // centro del eje y el radio de la rueda.
+    static Bounds RobustClusterBounds(List<Transform> nodes)
+    {
+        bool any = false;
+        Bounds b = new Bounds(Vector3.zero, Vector3.zero);
+        // centroides por pieza
+        Dictionary<Transform, Vector3> centers = new Dictionary<Transform, Vector3>();
+        Vector3 median = Vector3.zero;
+        foreach (Transform t in nodes)
+        {
+            Bounds cb = BoundsOf(new List<Transform> { t });
+            centers[t] = cb.center;
+            median += cb.center;
+        }
+        if (nodes.Count == 0) return b;
+        median /= nodes.Count;
+
+        List<float> distances = new List<float>();
+        foreach (var kv in centers) distances.Add((kv.Value - median).magnitude);
+        distances.Sort();
+        float medianDist = Mathf.Max(0.001f, distances[distances.Count / 2] * 2f);
+
+        foreach (Transform t in nodes)
+        {
+            if ((centers[t] - median).magnitude > medianDist) continue;
+            foreach (MeshRenderer r in t.GetComponentsInChildren<MeshRenderer>(true))
+            {
+                if (!any) { b = r.bounds; any = true; }
+                else b.Encapsulate(r.bounds);
+            }
+        }
+        if (!any) return BoundsOf(nodes); // todo se descarto: fallback
         return b;
     }
 
