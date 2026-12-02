@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 013fedeb5b35020469dd8598c358963c
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Prefabs/Bike.prefab
+  uploadId: 620061

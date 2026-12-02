@@ -79,7 +79,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 207266536856825793}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -169,7 +169,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 930571824669227222}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -259,7 +259,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1259663413761392951}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -402,6 +402,7 @@ Transform:
   - {fileID: 8508183004761582239}
   - {fileID: 6184988015400982931}
   - {fileID: 4634567950165980470}
+  - {fileID: 8404056522861793334}
   m_Father: {fileID: 6560568426584971448}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &4324284555834827614
@@ -512,10 +513,12 @@ MonoBehaviour:
     m_Bits: 4294967295
   wheelRadius: 0.35
   suspensionRestLength: 0.18
-  suspensionDroop: 0.16
-  suspensionSpring: 32000
+  suspensionDroop: 0.23
+  suspensionSpring: 29000
   suspensionDamper: 3600
   suspensionForceLimit: 1.8
+  groundCheckRadius: 1.2
+  groundCheckDownOffset: 0.4
   rollStiffness: 8
   rollResponse: 16
   rollIntegralGain: 1.5
@@ -524,13 +527,35 @@ MonoBehaviour:
   fallenRollAngle: 55
   fallenAuthorityMultiplier: 2.2
   lateralGrip: 6
+  wheelieComBackShift: 0.035
+  wheelieComShiftPitch: 13
+  steeringResponseLow: 5
+  steeringResponseMid: 6.5
+  wheelieSteeringAuthority: 0.43
+  driftResidualGripShare: 0.0215
+  driftNoiseSlipThreshold: 38
+  driftNoiseStrength: 0.55
+  driftNoiseFrequency: 0.6
+  wheeliePowerDipPitch: 30
+  wheeliePowerDipFloor: 0.5
+  crashAngularDamping: 4.5
+  engineBrakeStrength: 0.5
+  engineBrakeDuration: 0.25
+  airWheelieControlFactor: 0.6
+  airPitchAcceleration: 9
+  airPitchMaxRate: 10
+  airMaxAngularVelocity: 12
+  driftSmokeDarkColor: {r: 0.09, g: 0.09, b: 0.1, a: 0.5}
+  driftSmokeHighSpeedSize: 2.1
   autoWheelieThrottle: 0.55
   autoWheelieAngle: 14
-  autoWheelieEndSpeed: 10
+  autoWheelieEndSpeed: 12.5
   maximumWheelieAngle: 34
   wheelieSafeTime: 0.9
   wheelieOverRotateRate: 26
   wheelieFallAngle: 62
+  crashBrakeDuration: 2.5
+  crashBrakeDeceleration: 14
   wheelieStiffness: 18
   wheelieResponse: 20
   wheelieIntegralGain: 1.5
@@ -546,24 +571,39 @@ MonoBehaviour:
   handbrakeAttack: 12
   driftMaximumLean: 42
   driftYawRate: 1.45
+  combinedBrakeDriftEnabled: 1
+  combinedBrakeYawBoost: 1.7
+  combinedBrakeAlignBoost: 1.6
+  combinedBrakeDecelerationScale: 0.48
   smokeEnabled: 1
   driftSmoke: {fileID: 0}
   smokeRate: 45
   smokeLifetime: 0.9
   smokeSize: 0.5
   smokeColor: {r: 0.78, g: 0.78, b: 0.78, a: 0.35}
-  maximumSpeed: 40
-  reverseSpeed: 3
+  maximumSpeed: 72.22
+  reverseSpeed: 6
   acceleration: 9.5
-  brakeDeceleration: 9
-  hardBrakeDeceleration: 15
+  brakeDeceleration: 15
+  hardBrakeDeceleration: 24
+  boostCapacitySeconds: 20
+  boostExtraAcceleration: 14
+  boostSpeedMultiplier: 1.155
+  boostRechargePerSecond: 2.5
+  boostRechargeDelay: 0.5
   rollingResistance: 0.35
-  aerodynamicDrag: 0.0015
+  aerodynamicDrag: 0.001
+  automaticTransmission: 1
+  shiftDipDuration: 0.18
+  shiftDipDeceleration: 2
+  idleRPM: 1200
+  maxRPM: 13500
   steeringResponse: 7
-  lowSpeedYawRate: 1.45
-  highSpeedYawRate: 0.48
+  lowSpeedYawRate: 3.5
+  highSpeedYawRate: 2.2
   maximumVisualSteerAngle: 24
-  maximumLeanAngle: 30
+  maximumLeanAngle: 50
+  normalLeanAngle: 40
   leanStartSpeed: 3
   leanFullSpeed: 14
   leanResponse: 5
@@ -571,10 +611,10 @@ MonoBehaviour:
   visualRoot: {fileID: 7076974228612369973}
   frontSuspensionPoint: {fileID: 6325308050137822276}
   rearSuspensionPoint: {fileID: 5689639980217627876}
-  frontWheelPivot: {fileID: 5524405465522233509}
+  frontWheelPivot: {fileID: 0}
   rearWheelPivot: {fileID: 5218139153930808605}
-  frontWheelVisual: {fileID: 6467571410483087035}
-  rearWheelVisual: {fileID: 91342625076409362}
+  frontWheelVisual: {fileID: 0}
+  rearWheelVisual: {fileID: 0}
   seatAnchor: {fileID: 385522896190524488}
   exitPoint: {fileID: 1958710022176372290}
   cameraAnchor: {fileID: 2312450990861383754}
@@ -613,7 +653,7 @@ Transform:
   m_GameObject: {fileID: 5110166993880871133}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
-  m_LocalPosition: {x: 0, y: 0.95, z: -0.16}
+  m_LocalPosition: {x: 0, y: 0.9, z: -0.15}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -667,7 +707,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5400421813653260914}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -757,7 +797,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 5650867576156622663}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -937,7 +977,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 6379191135090857083}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1117,7 +1157,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7664764179105515594}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1207,7 +1247,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 7978128907907922593}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1297,7 +1337,7 @@ MeshRenderer:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 8653620268412680032}
-  m_Enabled: 1
+  m_Enabled: 0
   m_CastShadows: 1
   m_ReceiveShadows: 1
   m_DynamicOccludee: 1
@@ -1433,3 +1473,77 @@ Transform:
   - {fileID: 91342625076409362}
   m_Father: {fileID: 6560568426584971448}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1001 &8298882443738757085
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 7076974228612369973}
+    m_Modifications:
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalScale.x
+      value: 2.2
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalScale.y
+      value: 2.2
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalScale.z
+      value: 2.2
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: -0.4
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 919132149155446097, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+      propertyPath: m_Name
+      value: Superbike_Model
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+--- !u!4 &8404056522861793334 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: -8679921383154817045, guid: 2b6a44d3ac609ae46a1fc9b01d21b460, type: 3}
+  m_PrefabInstance: {fileID: 8298882443738757085}
+  m_PrefabAsset: {fileID: 0}

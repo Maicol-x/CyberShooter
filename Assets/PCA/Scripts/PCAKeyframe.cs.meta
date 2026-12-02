@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 166be28f7d9e1144e9521ce4ad828db2
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Scripts/PCAKeyframe.cs
+  uploadId: 436965

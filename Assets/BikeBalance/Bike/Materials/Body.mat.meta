@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 6796938f0f0196042a9598f83166ecac
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 2100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Materials/Body.mat
+  uploadId: 620061

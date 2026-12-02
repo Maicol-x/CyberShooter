@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: c2de334050bcfe04d886461b52ace17f
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 8400000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Textures/Display.renderTexture
+  uploadId: 620061

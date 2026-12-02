@@ -4,26 +4,19 @@ using UnityEngine.SceneManagement;
 
 namespace CyberShooter.World
 {
-    /// <summary>
-    /// Entrada al mundo desde la escena persistente.
-    ///
-    /// Carga la escena de terreno de la region inicial (una sola escena, no es
-    /// streaming de sectores) y coloca al jugador en el punto de entrada. El
-    /// StreamingService de la etapa E3 sustituira esta carga por el sistema
-    /// definitivo, manteniendo el mismo punto de aparicion.
-    /// </summary>
     public class WorldEntryPoint : MonoBehaviour
     {
         [Header("Region inicial")]
+        [SerializeField] private string initialRegionId = "R01";
         [SerializeField] private string initialRegionScene = "R01_Terrain";
         [SerializeField] private bool loadOnStart = true;
 
         [Header("Punto de aparicion (XZ)")]
-        [Tooltip("Se usa la altura del terreno para colocar al jugador sobre el.")]
         [SerializeField] private Vector2 spawnXZ = new Vector2(1905f, 1024f);
         [SerializeField] private float spawnYaw = 270f;
         [SerializeField] private float spawnHeightOffset = 1.2f;
 
+        public string InitialRegionId => initialRegionId;
         public string InitialRegionScene => initialRegionScene;
         public Vector2 SpawnXZ => spawnXZ;
 
@@ -38,28 +31,55 @@ namespace CyberShooter.World
             PlayerMotor motor = player != null ? player.GetComponent<PlayerMotor>() : null;
             CharacterController controller = player != null ? player.GetComponent<CharacterController>() : null;
 
-            // Se inmoviliza al jugador mientras el terreno termina de cargar.
             if (motor != null) motor.enabled = false;
             if (controller != null) controller.enabled = false;
 
-            Scene regionScene = SceneManager.GetSceneByName(initialRegionScene);
-            if (!regionScene.IsValid() || !regionScene.isLoaded)
+            WorldStreamingManager streaming = WorldStreamingManager.Instance
+                                              ?? WorldStreamingManager.EnsureInstance();
+            if (streaming != null && streaming.IsInitialized)
             {
-                AsyncOperation op = SceneManager.LoadSceneAsync(initialRegionScene, LoadSceneMode.Additive);
-                if (op != null)
+                streaming.RequestLoadRegion(initialRegionId, initialRegionScene);
+
+                float timeout = 30f;
+                float elapsed = 0f;
+                while (elapsed < timeout)
                 {
-                    while (!op.isDone) yield return null;
+                    if (!streaming.IsRegionLoaded(initialRegionId))
+                    {
+                        elapsed += Time.deltaTime;
+                        yield return null;
+                        continue;
+                    }
+                    break;
                 }
-                else
+
+                if (elapsed >= timeout)
                 {
-                    Debug.LogError("[WorldEntryPoint] No se pudo cargar la escena de region: " + initialRegionScene, this);
+                    Debug.LogWarning("[WorldEntryPoint] Timeout esperando a que la region " + initialRegionId + " se active.", this);
+                }
+            }
+            else
+            {
+                Scene regionScene = SceneManager.GetSceneByName(initialRegionScene);
+                if (!regionScene.IsValid() || !regionScene.isLoaded)
+                {
+                    AsyncOperation op = SceneManager.LoadSceneAsync(initialRegionScene, LoadSceneMode.Additive);
+                    if (op != null)
+                    {
+                        while (!op.isDone) yield return null;
+                    }
+                    else
+                    {
+                        Debug.LogError("[WorldEntryPoint] No se pudo cargar la escena de region: " + initialRegionScene, this);
+                    }
                 }
             }
 
             Terrain terrain = Terrain.activeTerrain;
             if (terrain == null)
             {
-                Debug.LogError("[WorldEntryPoint] La region no contiene un Terrain.", this);
+                // La region puede ser una caja de pruebas de piso basico (sin heightmap).
+                Debug.Log("[WorldEntryPoint] La region no contiene un Terrain; usando altura base del piso.", this);
             }
 
             if (player != null)

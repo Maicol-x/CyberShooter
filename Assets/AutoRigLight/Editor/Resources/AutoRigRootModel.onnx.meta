@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: de26655fd55b54893bbd95699bd6d4e3
+AssetOrigin:
+  serializedVersion: 1
+  productId: 209775
+  packageName: AutoRig Lite - AI Rigger
+  packageVersion: 1.0
+  assetPath: Assets/AutoRigLight/Editor/Resources/AutoRigRootModel.onnx
+  uploadId: 472646
+ScriptedImporter:
+  internalIDToNameTable: []
+  externalObjects: {}
+  serializedVersion: 2
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+  script: {fileID: 11500000, guid: f22407ba6b4157b4a93d0a670bd3dd57, type: 3}
+  dynamicDimConfigs: []

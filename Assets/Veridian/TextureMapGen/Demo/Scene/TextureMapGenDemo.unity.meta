@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 973882f58d277ff418bb5c5f327198eb
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 391206
+  packageName: Albedo to Normal and PBR Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/Veridian/TextureMapGen/Demo/Scene/TextureMapGenDemo.unity
+  uploadId: 947802

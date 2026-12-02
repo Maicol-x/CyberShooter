@@ -1,6 +1,7 @@
 using UnityEngine;
 using UnityEngine.Events;
 using System.Collections;
+using CyberShooter.World;
 
 /// <summary>
 /// Enemy health system with visual damage feedback.
@@ -8,7 +9,7 @@ using System.Collections;
 public class EnemyHealth : MonoBehaviour
 {
     [Header("Health Settings")]
-    public int maxHealth = 30; // 1. Variable pública maxHealth (por defecto 30)
+    public int maxHealth = 30;
     private int currentHealth;
 
     [Header("Events")]
@@ -23,12 +24,18 @@ public class EnemyHealth : MonoBehaviour
     private Color[] _originalColors;
     private bool _isFlashing = false;
 
+    // Referencia al manager de encuentros para notificar muerte
+    private EncounterManager _encounterManager;
+    private string _poiId;
+    private string _encounterId;
+
     private void Awake()
     {
         currentHealth = maxHealth;
         _renderers = GetComponentsInChildren<Renderer>();
         _propertyBlock = new MaterialPropertyBlock();
         CacheOriginalColors();
+        _encounterManager = EncounterManager.Instance;
     }
 
     private void CacheOriginalColors()
@@ -37,7 +44,6 @@ public class EnemyHealth : MonoBehaviour
         for (int i = 0; i < _renderers.Length; i++)
         {
             _renderers[i].GetPropertyBlock(_propertyBlock);
-            // Fallback to white if property not set
             _originalColors[i] = _renderers[i].sharedMaterial.HasProperty("_BaseColor") 
                 ? _renderers[i].sharedMaterial.GetColor("_BaseColor") 
                 : Color.white;
@@ -45,13 +51,15 @@ public class EnemyHealth : MonoBehaviour
     }
 
     /// <summary>
-    /// 2. Método público TakeDamage(int amount) que reste la salud.
+    /// Configura el ID del POI y encuentro para notificar muerte.
+    /// Lo llama el spawner o el EncounterManager al spawnear.
     /// </summary>
-    /// <summary>
-    /// Fija la vida maxima y reinicia la actual.
-    /// Necesario porque el spawner configura al enemigo DESPUES de AddComponent,
-    /// y el Awake de EnemyHealth ya habia puesto currentHealth = maxHealth.
-    /// </summary>
+    public void SetEncounterContext(string poiId, string encounterId)
+    {
+        _poiId = poiId;
+        _encounterId = encounterId;
+    }
+
     public void SetMaxHealth(int value)
     {
         maxHealth = Mathf.Max(1, value);
@@ -63,11 +71,8 @@ public class EnemyHealth : MonoBehaviour
         if (currentHealth <= 0) return;
 
         currentHealth -= amount;
-
-        // 4. Feedback visual: parpadeo rojo con Corrutina (IEnumerator)
         StartCoroutine(FlashRedRoutine());
 
-        // 3. Si la salud llega a 0 o menos, destruye el GameObject
         if (currentHealth <= 0)
         {
             Die();
@@ -114,8 +119,21 @@ public class EnemyHealth : MonoBehaviour
 
     private void Die()
     {
+        // Notificar a EncounterManager antes de destruir
+        if (!string.IsNullOrEmpty(_poiId) && !string.IsNullOrEmpty(_encounterId))
+        {
+            EncounterManager em = EncounterManager.Instance;
+            if (em != null)
+            {
+                em.RegisterEnemyDeath(_poiId, _encounterId);
+            }
+        }
+
         Debug.Log("[EnemyHealth] Enemy destroyed!");
         OnDeath?.Invoke();
         Destroy(gameObject);
     }
+
+    public int CurrentHealth => currentHealth;
+    public int MaxHealth => maxHealth;
 }

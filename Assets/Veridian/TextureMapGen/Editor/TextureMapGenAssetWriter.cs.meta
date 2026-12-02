@@ -1,0 +1,9 @@
+fileFormatVersion: 2
+guid: c960bf2a09103434aa39d4f650942556
+AssetOrigin:
+  serializedVersion: 1
+  productId: 391206
+  packageName: Albedo to Normal and PBR Map Generator
+  packageVersion: 1.0
+  assetPath: Assets/Veridian/TextureMapGen/Editor/TextureMapGenAssetWriter.cs
+  uploadId: 947802

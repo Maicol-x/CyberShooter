@@ -227,7 +227,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.RegionTracker
   worldService: {fileID: 1097740483}
-  target: {fileID: 1576902062}
+  _target: {fileID: 0}
   updateInterval: 0.2
   logChanges: 1
 --- !u!114 &1097740483
@@ -270,11 +270,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: ec256faa7b6c4d44aab56c7047a10f96, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.WorldEntryPoint
+  initialRegionId: R01
   initialRegionScene: R01_Terrain
   loadOnStart: 1
   spawnXZ: {x: 1905, y: 1024}
   spawnYaw: 270
-  spawnHeightOffset: 1.2
+  spawnHeightOffset: 13.449783
 --- !u!1 &1268088306
 GameObject:
   m_ObjectHideFlags: 0
@@ -550,6 +551,11 @@ MonoBehaviour:
   lookActionName: Look
   showDebugRays: 0
   shakeOffset: {x: 0, y: 0, z: 0}
+  speedFovEnabled: 1
+  speedFovBase: 0
+  speedFovMax: 72
+  speedFovFullKmh: 140
+  speedFovSmooth: 4
 --- !u!114 &2058654172
 MonoBehaviour:
   m_ObjectHideFlags: 0

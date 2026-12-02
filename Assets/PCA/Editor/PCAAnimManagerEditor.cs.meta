@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: fb43f8a9741abfd4998eed1829cbded3
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Editor/PCAAnimManagerEditor.cs
+  uploadId: 436965

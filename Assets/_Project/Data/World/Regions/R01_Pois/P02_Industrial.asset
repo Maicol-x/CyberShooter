@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5b42a737045f8347be38993429e56ec, type: 3}
+  m_Name: P02_Industrial
+  m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.PoiDefinition
+  poiId: P02_Industrial
+  displayName: Industrial
+  description: Complejo industrial con nave de procesado, silos, chimenea y area de contenedores.
+  poiType: 2
+  worldPosition: {x: 1315, y: 700}
+  activationRadius: 120
+  interactionRadius: 30
+  height: 25
+  initialState: 0
+  requiredCompletedPois:
+  - P01_Gateway
+  requiredCompletedEncounters: []
+  requiredPlayerLevel: 0
+  autoDiscoverOnApproach: 1
+  encounters:
+  - {fileID: 11400000, guid: 5cc85a42e5b48c74cb0c4000c762523a, type: 2}
+  - {fileID: 11400000, guid: a006f32faa209074e9d482c25cb8c1b0, type: 2}
+  sequentialEncounters: 1
+  objectives: []
+  showMarkerWhenUndiscovered: 1
+  discoverMessage: 'Descubierto: Industrial'
+  discoverSound: {fileID: 0}
+  canBeRepeated: 1
+  repeatCooldown: 300
+  lockAreaOnActive: 0
+  softBoundaryRadius: 180
+  xpReward: 0
+  currencyReward: 0
+  unlocks: []
+  ambientTrack: {fileID: 0}
+  completionStinger: {fileID: 0}
+  mapIconName: 
+  markerColor: {r: 1, g: 0.6, b: 0.1, a: 1}
+  showDistanceOnHud: 1
+  showGizmos: 1

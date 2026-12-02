@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 0595c27cc07c2944db45321de2f43c10
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 9100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Animators/PCA_marker_man_StateMachine.controller
+  uploadId: 436965

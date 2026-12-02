@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 0d803a1876af2384195f2b8eab003bdf
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Prefabs/BikeWithForks.prefab
+  uploadId: 620061

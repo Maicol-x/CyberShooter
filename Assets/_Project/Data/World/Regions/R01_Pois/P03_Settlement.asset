@@ -1,0 +1,49 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c5b42a737045f8347be38993429e56ec, type: 3}
+  m_Name: P03_Settlement
+  m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.PoiDefinition
+  poiId: P03_Settlement
+  displayName: Settlement
+  description: Asentamiento con plaza central, calles, zona residencial y area comunal.
+  poiType: 3
+  worldPosition: {x: 1010, y: 1225}
+  activationRadius: 100
+  interactionRadius: 25
+  height: 15
+  initialState: 0
+  requiredCompletedPois:
+  - P01_Gateway
+  requiredCompletedEncounters: []
+  requiredPlayerLevel: 0
+  autoDiscoverOnApproach: 1
+  encounters:
+  - {fileID: 11400000, guid: a25709a6f9ca5584194d3a58d20442a6, type: 2}
+  - {fileID: 11400000, guid: e55623e3add1e3644899a9434176963c, type: 2}
+  sequentialEncounters: 1
+  objectives: []
+  showMarkerWhenUndiscovered: 1
+  discoverMessage: 'Descubierto: Settlement'
+  discoverSound: {fileID: 0}
+  canBeRepeated: 1
+  repeatCooldown: 300
+  lockAreaOnActive: 0
+  softBoundaryRadius: 150
+  xpReward: 0
+  currencyReward: 0
+  unlocks: []
+  ambientTrack: {fileID: 0}
+  completionStinger: {fileID: 0}
+  mapIconName: 
+  markerColor: {r: 0.3, g: 1, b: 0.4, a: 1}
+  showDistanceOnHud: 1
+  showGizmos: 1

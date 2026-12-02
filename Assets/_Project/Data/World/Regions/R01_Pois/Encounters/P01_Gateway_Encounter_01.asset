@@ -1,0 +1,91 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2628b0e79c7dadb478269eadd675b018, type: 3}
+  m_Name: P01_Gateway_Encounter_01
+  m_EditorClassIdentifier: Assembly-CSharp::CyberShooter.World.EncounterDefinition
+  encounterId: P01_Gateway_Encounter_01
+  displayName: Gateway - Control de Acceso
+  description: Eliminar a los centinelas que custodian el arco de entrada
+  center: {x: 1840, y: 1024}
+  radius: 64
+  height: 30
+  triggerType: 1
+  triggerRadius: 22.5
+  triggerObjectiveIds: []
+  triggerDelay: 0
+  enemyGroups:
+  - groupId: Soldado
+    enemyPrefab: {fileID: 0}
+    count: 3
+    spawnOffset: {x: 0, y: 0, z: 0}
+    spawnRadius: 15.000001
+    minDistanceFromPlayer: 20
+    requireLosToSpawn: 1
+    patrolRadius: 7.5000005
+    isElite: 0
+    healthMultiplier: 1
+    damageMultiplier: 1
+    speedMultiplier: 1
+  - groupId: Centinela
+    enemyPrefab: {fileID: 0}
+    count: 2
+    spawnOffset: {x: 0, y: 0, z: 0}
+    spawnRadius: 15.000001
+    minDistanceFromPlayer: 20
+    requireLosToSpawn: 1
+    patrolRadius: 7.5000005
+    isElite: 0
+    healthMultiplier: 1
+    damageMultiplier: 1
+    speedMultiplier: 1
+  - groupId: Torretas
+    enemyPrefab: {fileID: 0}
+    count: 1
+    spawnOffset: {x: 0, y: 0, z: 0}
+    spawnRadius: 15.000001
+    minDistanceFromPlayer: 20
+    requireLosToSpawn: 1
+    patrolRadius: 7.5000005
+    isElite: 0
+    healthMultiplier: 1.2
+    damageMultiplier: 1.2
+    speedMultiplier: 1.1
+  spawnPoints: []
+  maxEnemiesAlive: 8
+  respawnInterval: 0
+  victoryType: 1
+  victoryCount: 0
+  victoryTime: 0
+  victoryPosition: {x: 0, y: 0, z: 0}
+  victoryRadius: 3
+  victoryTargetObject: {fileID: 0}
+  defeatType: 2
+  maxDuration: 300
+  failOnPlayerLeave: 1
+  useNavMeshBounds: 1
+  spawnBlockLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  spawnValidationRadius: 1.5
+  lockPlayerInArea: 0
+  softBoundaryRadius: 76.8
+  despawnEnemiesOnEnd: 1
+  canRetry: 1
+  retryCooldown: 60
+  xpReward: 500
+  currencyReward: 200
+  unlocks: []
+  rewardPrefabs: []
+  ambientMusic: {fileID: 0}
+  victoryStinger: {fileID: 0}
+  defeatStinger: {fileID: 0}
+  showGizmos: 1

@@ -1,0 +1,19 @@
+{
+    "name": "Veridian.TextureMapGen.Demo.Editor",
+    "rootNamespace": "",
+    "references": [
+        "GUID:7f84a4efe1290b14e87bdba70328947d",
+        "GUID:7060457472ce4ad4db4c0b3afb84816f"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

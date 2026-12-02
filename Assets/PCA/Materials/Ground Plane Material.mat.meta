@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: a471ed73b5e72fe4a8cd42bfd6c0b8b3
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Materials/Ground Plane Material.mat
+  uploadId: 436965

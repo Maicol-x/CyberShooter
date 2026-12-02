@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 88d3d60aac2dd3543baaa1c61faa7aec
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Prefabs/PCA Rigged Ethan.prefab
+  uploadId: 436965

@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 7be19ada3cefe554cb3808a48c7e0b20
+TextScriptImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/ReoderableList/README.md
+  uploadId: 436965

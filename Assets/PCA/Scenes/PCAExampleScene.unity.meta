@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 6195be84bf6d2204ba30fc35f38eb23f
+DefaultImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Scenes/PCAExampleScene.unity
+  uploadId: 436965

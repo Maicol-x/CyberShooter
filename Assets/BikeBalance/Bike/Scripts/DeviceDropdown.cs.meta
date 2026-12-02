@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: c50091209d6f5be44a443bdfea214a09
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Scripts/DeviceDropdown.cs
+  uploadId: 620061

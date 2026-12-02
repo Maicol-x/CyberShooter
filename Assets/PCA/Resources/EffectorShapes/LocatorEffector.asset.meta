@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: a40351d838a0d9e4190b43077180f454
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Resources/EffectorShapes/LocatorEffector.asset
+  uploadId: 436965

@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 394e3e0ad4e68e8428a13a8b0d481d01
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Resources/EffectorShapes/CircleEffector.asset
+  uploadId: 436965

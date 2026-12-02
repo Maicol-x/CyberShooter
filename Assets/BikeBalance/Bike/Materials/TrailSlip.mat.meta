@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 7204a1c11464cd24d990b6f2ac5a598f
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/Materials/TrailSlip.mat
+  uploadId: 620061

@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: a172b5a1bc15bff42bc3284c47507330
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 9100000
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Animators/PCA_base_mario_StateMachine.controller
+  uploadId: 436965

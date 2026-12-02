@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 11084e86f177fe44c9d00cca7171d839
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Resources/EffectorShapes/SquareEffector.asset
+  uploadId: 436965

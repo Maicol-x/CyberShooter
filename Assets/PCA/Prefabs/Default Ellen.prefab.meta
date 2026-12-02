@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 0ebf75500b2cef74fbc3c7c3ba0c6b5c
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Prefabs/Default Ellen.prefab
+  uploadId: 436965

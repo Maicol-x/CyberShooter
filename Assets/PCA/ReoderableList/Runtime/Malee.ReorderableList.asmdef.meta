@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: d178ac4b10764814c8ae876ce6354d19
+AssemblyDefinitionImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/ReoderableList/Runtime/Malee.ReorderableList.asmdef
+  uploadId: 436965

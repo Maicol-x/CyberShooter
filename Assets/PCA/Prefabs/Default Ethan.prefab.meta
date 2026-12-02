@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 323806963f5371549a91fed6c977de62
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Prefabs/Default Ethan.prefab
+  uploadId: 436965

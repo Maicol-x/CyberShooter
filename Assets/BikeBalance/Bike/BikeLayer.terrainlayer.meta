@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 866247fbfcab6884a9ca7d61c15b78c4
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 8574412962073106934
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/Bike/BikeLayer.terrainlayer
+  uploadId: 620061

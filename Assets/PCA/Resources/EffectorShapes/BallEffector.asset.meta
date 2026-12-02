@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: de3245d533d3cd04483426e51c8798bf
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Resources/EffectorShapes/BallEffector.asset
+  uploadId: 436965

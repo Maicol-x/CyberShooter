@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: dd7991b7f2df82d40bd3a500865754ae
+TextScriptImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 267489
+  packageName: Bike Balance
+  packageVersion: 1.0
+  assetPath: Assets/BikeBalance/README.md
+  uploadId: 620061

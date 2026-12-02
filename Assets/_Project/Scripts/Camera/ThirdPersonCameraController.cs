@@ -35,15 +35,28 @@ public class ThirdPersonCameraController : MonoBehaviour
 
     [Header("Camera Shake")]
     [SerializeField] private Vector3 shakeOffset = Vector3.zero;
+    [SerializeField] private bool speedShakeEnabled = true;
+    [Tooltip("Velocidad a partir de la cual el shake de velocidad se hace mas notorio (al pasar de 5ta marcha)")]
+    [SerializeField] private float speedShakeStartKmh = 160f;
+    [Tooltip("Velocidad a la cual el shake alcanza su maxima intensidad")]
+    [SerializeField] private float speedShakeFullKmh = 300f;
+    [Tooltip("Amplitud maxima de vibracion de posicion (metros)")]
+    [SerializeField] private float maxShakeAmount = 0.055f;
+    [Tooltip("Amplitud maxima de vibracion angular/roll (grados)")]
+    [SerializeField] private float maxShakeAngle = 0.75f;
+    [Tooltip("Frecuencia del shake a alta velocidad")]
+    [SerializeField] private float shakeFrequency = 35f;
+    [Tooltip("Multiplicador extra de shake cuando el nitro esta activo")]
+    [SerializeField] private float boostShakeMultiplier = 1.7f;
 
     [Header("FOV por velocidad")]
     [SerializeField] private bool speedFovEnabled = true;
     [Tooltip("0 = usa el FOV con el que arranca la camara")]
     [SerializeField] private float speedFovBase = 0f;
-    [SerializeField] private float speedFovMax = 72f;
+    [SerializeField] private float speedFovMax = 86f;
     [Tooltip("Velocidad (km/h) a la que se alcanza el FOV maximo")]
-    [SerializeField] private float speedFovFullKmh = 140f;
-    [SerializeField] private float speedFovSmooth = 4f;
+    [SerializeField] private float speedFovFullKmh = 300f;
+    [SerializeField] private float speedFovSmooth = 4.5f;
 
     private InputAction _lookAction;
     private bool _ownsLookAction = false;
@@ -125,23 +138,99 @@ public class ThirdPersonCameraController : MonoBehaviour
 
         // El shake se aplica SIEMPRE al final y en espacio local de la camara:
         // asi HandleCollision (que recalcula la posicion) no lo sobrescribe.
-        if (shakeOffset != Vector3.zero)
-        {
-            transform.position += transform.rotation * shakeOffset;
-        }
+        HandleCameraShake();
 
         HandleSpeedFov();
     }
 
-    // Abre un poco el campo de vision a medida que sube la velocidad: es lo que
-    // hace que la moto "se sienta" rapida. En el suelo vuelve al FOV base.
+    private void HandleCameraShake()
+    {
+        Vector3 dynamicOffset = Vector3.zero;
+        float rotRoll = 0f;
+        float rotPitch = 0f;
+
+        if (speedShakeEnabled && _speedSource != null)
+        {
+            float kmh = _speedSource.PlanarSpeedKilometersPerHour;
+            bool isBoosting = _speedSource.IsBoostActive;
+
+            // 1. Suave vibracion de carretera a partir de 50 km/h (sensacion tactil de asfalto)
+            float roadFeel = Mathf.Clamp01((kmh - 50f) / 110f) * 0.10f;
+
+            // 2. Shake agresivo a partir de 5ta marcha (160 km/h) hasta 300 km/h
+            float highSpeedFactor = 0f;
+            if (kmh > speedShakeStartKmh)
+            {
+                float t = Mathf.Clamp01((kmh - speedShakeStartKmh) / Mathf.Max(1f, speedShakeFullKmh - speedShakeStartKmh));
+                highSpeedFactor = t * t; // Cuadratico: se intensifica contundentemente a 230-300 km/h
+            }
+
+            float totalIntensity = Mathf.Max(roadFeel, highSpeedFactor);
+            if (isBoosting)
+            {
+                // Con nitro el shake es adrenalina pura
+                totalIntensity = Mathf.Max(totalIntensity, 0.40f) * boostShakeMultiplier;
+            }
+
+            if (totalIntensity > 0.01f)
+            {
+                float time = Time.time * shakeFrequency;
+                float noiseX = (Mathf.PerlinNoise(time, 0.17f) * 2f - 1f);
+                float noiseY = (Mathf.PerlinNoise(0.83f, time) * 2f - 1f);
+                float noiseZ = (Mathf.PerlinNoise(time * 0.65f, time * 0.65f) * 2f - 1f) * 0.4f;
+
+                dynamicOffset = new Vector3(noiseX, noiseY, noiseZ) * (maxShakeAmount * totalIntensity);
+
+                // Rotational jitter (sutil roll y pitch para vibracion realista sin mareos)
+                rotRoll = (Mathf.PerlinNoise(time * 1.15f, 5.2f) * 2f - 1f) * (maxShakeAngle * totalIntensity);
+                rotPitch = (Mathf.PerlinNoise(7.4f, time * 1.15f) * 2f - 1f) * (maxShakeAngle * 0.45f * totalIntensity);
+            }
+        }
+
+        Vector3 totalShake = shakeOffset + dynamicOffset;
+        if (totalShake != Vector3.zero)
+        {
+            transform.position += transform.rotation * totalShake;
+        }
+
+        if (Mathf.Abs(rotRoll) > 0.001f || Mathf.Abs(rotPitch) > 0.001f)
+        {
+            transform.rotation *= Quaternion.Euler(rotPitch, 0f, rotRoll);
+        }
+    }
+
+    // Abre el campo de vision a medida que sube la velocidad.
+    // Especialmente notorio al pasar de 5ta marcha (>160 km/h) y con nitro hasta 300 km/h.
     private void HandleSpeedFov()
     {
         if (!speedFovEnabled || _camera == null) return;
 
         float kmh = _speedSource != null ? _speedSource.PlanarSpeedKilometersPerHour : 0f;
-        float t = Mathf.Clamp01(kmh / Mathf.Max(1f, speedFovFullKmh));
-        float wanted = Mathf.Lerp(_baseFov, speedFovMax, t * t);
+        float wanted = _baseFov;
+
+        if (kmh > 15f)
+        {
+            if (kmh <= 160f)
+            {
+                // Marchas 1 a 4 (0 - 160 km/h): ampliacion suave de vision periferica (+6 deg)
+                float t = kmh / 160f;
+                wanted = Mathf.Lerp(_baseFov, _baseFov + 6f, t);
+            }
+            else
+            {
+                // 5ta y 6ta marcha (160 km/h a 300 km/h): tunel de velocidad pronunciado
+                float tHigh = Mathf.Clamp01((kmh - 160f) / Mathf.Max(1f, speedFovFullKmh - 160f));
+                float curvedT = Mathf.Pow(tHigh, 1.25f);
+                wanted = Mathf.Lerp(_baseFov + 6f, speedFovMax, curvedT);
+            }
+        }
+
+        if (_speedSource != null && _speedSource.IsBoostActive)
+        {
+            // Patada visual de nitro (+4? extra)
+            wanted += 4f;
+        }
+
         float blend = 1f - Mathf.Exp(-speedFovSmooth * Time.deltaTime);
         _camera.fieldOfView = Mathf.Lerp(_camera.fieldOfView, wanted, blend);
     }

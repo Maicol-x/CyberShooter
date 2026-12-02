@@ -1,0 +1,18 @@
+fileFormatVersion: 2
+guid: 6dd561a4901e54640a6c29dd0d665d52
+MonoImporter:
+  externalObjects: {}
+  serializedVersion: 2
+  defaultReferences: []
+  executionOrder: 0
+  icon: {instanceID: 0}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Scripts/PCAHumanoidGenerator.cs
+  uploadId: 436965

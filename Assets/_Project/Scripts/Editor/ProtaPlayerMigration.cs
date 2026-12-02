@@ -16,7 +16,7 @@ using UnityEngine.SceneManagement;
 /// Se ejecuta una vez por sesion de editor si SampleScene aun tiene el modelo
 /// antiguo. Tambien esta disponible en CyberShooter > Migrar jugador a Prota.
 /// </summary>
-[InitializeOnLoad]
+// [InitializeOnLoad] // Desactivado para permitir UAL1_Standard
 public static class ProtaPlayerMigration
 {
     private const string ModelPath = "Assets/AnimacionesLib/Prota.fbx";

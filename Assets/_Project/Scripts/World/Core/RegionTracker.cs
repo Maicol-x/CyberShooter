@@ -11,10 +11,15 @@ namespace CyberShooter.World
     [DefaultExecutionOrder(-50)]
     public class RegionTracker : MonoBehaviour
     {
+        public static RegionTracker Instance { get; private set; }
+
         [Header("Referencias")]
         [SerializeField] private WorldService worldService;
         [Tooltip("Transform que se sigue. Si se deja vacio se busca el objeto con tag Player.")]
-        [SerializeField] private Transform target;
+        [SerializeField] private Transform _target;
+
+        /// <summary>Transform seguido. Puede ser nulo si no se ha resuelto.</summary>
+        public Transform Target => _target;
 
         [Header("Frecuencia")]
         [SerializeField, Min(0.02f)] private float updateInterval = 0.2f;
@@ -40,8 +45,21 @@ namespace CyberShooter.World
 
         private void Awake()
         {
+            if (Instance != null && Instance != this)
+            {
+                Debug.LogWarning("[RegionTracker] Ya existe una instancia. Se destruye esta.", this);
+                Destroy(gameObject);
+                return;
+            }
+            Instance = this;
+
             if (worldService == null) worldService = WorldService.Instance;
-            if (target == null) ResolveTarget();
+            if (_target == null) ResolveTarget();
+        }
+
+        private void OnDestroy()
+        {
+            if (Instance == this) Instance = null;
         }
 
         private void Start()
@@ -65,20 +83,20 @@ namespace CyberShooter.World
         private void ResolveTarget()
         {
             GameObject player = GameObject.FindWithTag("Player");
-            if (player != null) target = player.transform;
+            if (player != null) _target = player.transform;
         }
 
         private void Evaluate()
         {
             if (worldService == null) worldService = WorldService.Instance;
-            if (target == null)
+            if (_target == null)
             {
                 ResolveTarget();
-                if (target == null) return;
+                if (_target == null) return;
             }
             if (worldService == null || !worldService.IsReady) return;
 
-            Vector2 xz = new Vector2(target.position.x, target.position.z);
+            Vector2 xz = new Vector2(_target.position.x, _target.position.z);
 
             RegionDefinition region = null;
             worldService.TryGetRegionAt(xz, out region);
@@ -140,7 +158,7 @@ namespace CyberShooter.World
                       " (" + CurrentRegion.RegionId + ")" +
                       " | Sector " + CurrentSector +
                       " de " + CurrentRegion.SectorCount +
-                      " | Posicion " + target.position.ToString("F1"));
+                      " | Posicion " + _target.position.ToString("F1"));
         }
     }
 }

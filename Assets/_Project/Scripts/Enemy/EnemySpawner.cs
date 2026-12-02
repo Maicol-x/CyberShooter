@@ -1,4 +1,5 @@
 using UnityEngine;
+using CyberShooter.World;
 
 /// <summary>
 /// Genera enemigos a partir de PREFABS configurables (antes creaba cubos rojos por
@@ -32,6 +33,10 @@ public class EnemySpawner : MonoBehaviour
     [Header("Ajustes opcionales del prefab (0 = respetar el prefab)")]
     [SerializeField] private float overrideMoveSpeed = 0f;
     [SerializeField] private int overrideMaxHealth = 0;
+
+    [Header("Contexto de encuentro (para EncounterManager)")]
+    [SerializeField] private string _poiId = "";
+    [SerializeField] private string _encounterId = "";
 
     [Header("References")]
     [SerializeField] private Transform playerTransform;
@@ -134,6 +139,14 @@ public class EnemySpawner : MonoBehaviour
         enemy.tag = "Enemy";
         int enemyLayer = LayerMask.NameToLayer("Enemy");
         if (enemyLayer >= 0) SetLayerRecursive(enemy, enemyLayer);
+
+        // Setear contexto de encuentro para notificacion de muerte
+        if (!string.IsNullOrEmpty(_poiId) && !string.IsNullOrEmpty(_encounterId))
+        {
+            var health = enemy.GetComponent<EnemyHealth>();
+            if (health != null)
+                health.SetEncounterContext(_poiId, _encounterId);
+        }
 
         ApplyOptionalOverrides(enemy);
     }

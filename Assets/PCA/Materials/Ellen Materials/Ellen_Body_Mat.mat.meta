@@ -1,0 +1,15 @@
+fileFormatVersion: 2
+guid: 6c6ad1c5b8434d946951b309c5390781
+NativeFormatImporter:
+  externalObjects: {}
+  mainObjectFileID: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Materials/Ellen Materials/Ellen_Body_Mat.mat
+  uploadId: 436965

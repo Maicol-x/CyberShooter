@@ -1,0 +1,14 @@
+fileFormatVersion: 2
+guid: 2438f58ba2847964d887aff57679b1df
+PrefabImporter:
+  externalObjects: {}
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+AssetOrigin:
+  serializedVersion: 1
+  productId: 194793
+  packageName: 'PCA: Procedural Character Animator'
+  packageVersion: 0.1
+  assetPath: Assets/PCA/Prefabs/PCA Rigged Ellen.prefab
+  uploadId: 436965
